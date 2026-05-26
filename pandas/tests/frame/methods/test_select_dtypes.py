@@ -35,7 +35,7 @@ class DummyArray(ExtensionArray):
         self._dtype = dtype
 
     def __array__(self, dtype=None, copy=None):
-        return np.asarray(self.data, dtype=dtype)
+        return self.data
 
     @property
     def dtype(self):
@@ -48,9 +48,6 @@ class DummyArray(ExtensionArray):
         pass
 
     def copy(self):
-        return self
-
-    def view(self):
         return self
 
 

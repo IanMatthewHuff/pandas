@@ -22,10 +22,7 @@ from pandas._libs.tslibs import (
 from pandas.core.construction import range_to_ndarray
 
 if TYPE_CHECKING:
-    from pandas._typing import (
-        TimeUnit,
-        npt,
-    )
+    from pandas._typing import npt
 
 
 def generate_regular_range(
@@ -33,7 +30,7 @@ def generate_regular_range(
     end: Timestamp | Timedelta | None,
     periods: int | None,
     freq: BaseOffset,
-    unit: TimeUnit = "ns",
+    unit: str = "ns",
 ) -> npt.NDArray[np.intp]:
     """
     Generate a range of dates or timestamps with the spans between dates
@@ -49,7 +46,7 @@ def generate_regular_range(
         Number of periods in produced date range.
     freq : Tick
         Describes space between dates in produced date range.
-    unit : {'s', 'ms', 'us', 'ns'}, default "ns"
+    unit : str, default "ns"
         The resolution the output is meant to represent.
 
     Returns

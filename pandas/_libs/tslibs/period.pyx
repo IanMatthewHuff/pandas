@@ -1626,29 +1626,12 @@ DIFFERENT_FREQ = ("Input has different freq={other_freq} "
                   "from {cls}(freq={own_freq})")
 
 
-@set_module("pandas.errors")
 class IncompatibleFrequency(TypeError):
     """
-    Raised when trying to compare or operate between Periods with different frequencies.
-
-    This error occurs when performing operations between Period objects or
-    PeriodArrays that have different frequencies that cannot be aligned,
-    such as comparing or doing arithmetic on periods with mismatched frequencies.
-
-    See Also
-    --------
-    Period : Represents a period of time.
-    PeriodIndex : Immutable ndarray holding ordinal values.
-    PeriodDtype : An ExtensionDtype for Period data.
-
-    Examples
-    --------
-    Trying to compare Period objects with different frequencies:
-
-    >>> pd.Period("2024-01", freq="M") - pd.Period("2024-01-01", freq="D")
-    Traceback (most recent call last):
-    IncompatibleFrequency: Input has different freq=D from Period(freq=M)
+    Raised when trying to compare or operate between Periods with different
+    frequencies.
     """
+    __module__ = "pandas.errors"
     pass
 
 
@@ -1762,57 +1745,9 @@ cdef class PeriodMixin:
 cdef class _Period(PeriodMixin):
 
     cdef readonly:
-        int64_t _ordinal
+        int64_t ordinal
         PeriodDtypeBase _dtype
-        BaseOffset _freq
-
-    @property
-    def ordinal(self) -> int:
-        """
-        Return the integer ordinal for this Period.
-
-        The ordinal is the internal integer representation of the Period,
-        representing its position in the sequence of periods of the given
-        frequency. It counts from an epoch (e.g., for daily frequency,
-        ordinal 0 corresponds to January 1, 1970).
-
-        See Also
-        --------
-        Period.freq : Return the frequency of the Period.
-        Period.start_time : Return the start time of the Period.
-
-        Examples
-        --------
-        >>> period = pd.Period('2020-01', freq='M')
-        >>> period.ordinal
-        600
-
-        >>> period = pd.Period('2020-01-01', freq='D')
-        >>> period.ordinal
-        18262
-        """
-        return self._ordinal
-
-    @property
-    def freq(self):
-        """
-        Return the frequency object for this Period.
-
-        The frequency object represents the span of time that this Period covers.
-        It is a DateOffset that defines the interval type (e.g., daily, monthly).
-
-        See Also
-        --------
-        Period.freqstr : Return a string representation of the frequency.
-        Period.asfreq : Convert Period to desired frequency.
-
-        Examples
-        --------
-        >>> period = pd.Period('2020-01', freq='M')
-        >>> period.freq
-        <MonthEnd>
-        """
-        return self._freq
+        BaseOffset freq
 
     # higher than np.ndarray, np.matrix, np.timedelta64
     __array_priority__ = 100
@@ -1821,8 +1756,8 @@ cdef class _Period(PeriodMixin):
     dayofyear = _Period.day_of_year
 
     def __cinit__(self, int64_t ordinal, BaseOffset freq):
-        self._ordinal = ordinal
-        self._freq = freq
+        self.ordinal = ordinal
+        self.freq = freq
         self._dtype = PeriodDtypeBase(freq._period_dtype_code, freq.n)
 
     @classmethod
@@ -1862,7 +1797,7 @@ cdef class _Period(PeriodMixin):
                 elif op == Py_NE:
                     return True
                 self._require_matching_freq(other.freq)
-            return PyObject_RichCompareBool(self._ordinal, other._ordinal, op)
+            return PyObject_RichCompareBool(self.ordinal, other.ordinal, op)
         elif other is NaT:
             return op == Py_NE
         elif util.is_array(other):
@@ -1902,8 +1837,8 @@ cdef class _Period(PeriodMixin):
             raise IncompatibleFrequency("Input cannot be converted to "
                                         f"Period(freq={self.freqstr})") from err
         with cython.overflowcheck(True):
-            ordinal = self._ordinal + inc
-        return Period(ordinal=ordinal, freq=self._freq)
+            ordinal = self.ordinal + inc
+        return Period(ordinal=ordinal, freq=self.freq)
 
     def _add_offset(self, other) -> "Period":
         # Non-Tick DateOffset other
@@ -1912,8 +1847,8 @@ cdef class _Period(PeriodMixin):
 
         self._require_matching_freq(other, base=True)
 
-        ordinal = self._ordinal + other.n
-        return Period(ordinal=ordinal, freq=self._freq)
+        ordinal = self.ordinal + other.n
+        return Period(ordinal=ordinal, freq=self.freq)
 
     @cython.overflowcheck(True)
     def __add__(self, other):
@@ -1924,8 +1859,8 @@ cdef class _Period(PeriodMixin):
         elif other is NaT:
             return NaT
         elif util.is_integer_object(other):
-            ordinal = self._ordinal + other * self._dtype._n
-            return Period(ordinal=ordinal, freq=self._freq)
+            ordinal = self.ordinal + other * self._dtype._n
+            return Period(ordinal=ordinal, freq=self.freq)
 
         elif is_period_object(other):
             # can't add datetime-like
@@ -1957,7 +1892,7 @@ cdef class _Period(PeriodMixin):
         elif is_period_object(other):
             self._require_matching_freq(other.freq)
             # GH 23915 - mul by base freq since __add__ is agnostic of n
-            return (self._ordinal - other._ordinal) * self._freq.base
+            return (self.ordinal - other.ordinal) * self.freq.base
         elif other is NaT:
             return NaT
 
@@ -2047,9 +1982,9 @@ cdef class _Period(PeriodMixin):
         # self.n can't be negative or 0
         end = how == "E"
         if end:
-            ordinal = self._ordinal + self._dtype._n - 1
+            ordinal = self.ordinal + self._dtype._n - 1
         else:
-            ordinal = self._ordinal
+            ordinal = self.ordinal
         ordinal = period_asfreq(ordinal, base1, base2, end)
 
         return Period(ordinal=ordinal, freq=freq)
@@ -2064,7 +1999,7 @@ cdef class _Period(PeriodMixin):
         Parameters
         ----------
         freq : str or DateOffset
-            Target frequency. Default is 'D' if self._freq is week or
+            Target frequency. Default is 'D' if self.freq is week or
             longer and 'S' otherwise.
         how : str, default 'S' (start)
             One of 'S', 'E'. Can be aliased as case insensitive
@@ -2091,11 +2026,11 @@ cdef class _Period(PeriodMixin):
 
         end = how == "E"
         if end:
-            if freq == "B" or self._freq == "B":
+            if freq == "B" or self.freq == "B":
                 # roll forward to ensure we land on B date
                 adjust = np.timedelta64(1, "D") - np.timedelta64(1, "ns")
                 return self.to_timestamp(how="start") + adjust
-            endpoint = (self + self._freq).to_timestamp(how="start")
+            endpoint = (self + self.freq).to_timestamp(how="start")
             return endpoint - np.timedelta64(1, "ns")
 
         if freq is None:
@@ -2708,7 +2643,7 @@ cdef class _Period(PeriodMixin):
         >>> pd.Period('2020-01', 'D').freqstr
         'D'
         """
-        freqstr = PeriodDtypeBase(self._freq._period_dtype_code, self._freq.n)._freqstr
+        freqstr = PeriodDtypeBase(self.freq._period_dtype_code, self.freq.n)._freqstr
         return freqstr
 
     def __repr__(self) -> str:
@@ -2726,11 +2661,11 @@ cdef class _Period(PeriodMixin):
         return value
 
     def __setstate__(self, state):
-        self._freq = state[1]
-        self._ordinal = state[2]
+        self.freq = state[1]
+        self.ordinal = state[2]
 
     def __reduce__(self):
-        object_state = None, self._freq, self.ordinal
+        object_state = None, self.freq, self.ordinal
         return (Period, object_state)
 
     def strftime(self, fmt: str | None) -> str:

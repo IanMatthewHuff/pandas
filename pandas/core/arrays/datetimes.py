@@ -46,7 +46,6 @@ from pandas._libs.tslibs import (
 )
 from pandas._libs.tslibs.dtypes import abbrev_to_npy_unit
 from pandas.errors import PerformanceWarning
-from pandas.util._decorators import set_module
 from pandas.util._exceptions import find_stack_level
 from pandas.util._validators import validate_inclusive
 
@@ -107,15 +106,15 @@ _ITER_CHUNKSIZE = 10_000
 
 
 @overload
-def tz_to_dtype(tz: tzinfo, unit: TimeUnit = ...) -> DatetimeTZDtype: ...
+def tz_to_dtype(tz: tzinfo, unit: str = ...) -> DatetimeTZDtype: ...
 
 
 @overload
-def tz_to_dtype(tz: None, unit: TimeUnit = ...) -> np.dtype[np.datetime64]: ...
+def tz_to_dtype(tz: None, unit: str = ...) -> np.dtype[np.datetime64]: ...
 
 
 def tz_to_dtype(
-    tz: tzinfo | None, unit: TimeUnit = "ns"
+    tz: tzinfo | None, unit: str = "ns"
 ) -> np.dtype[np.datetime64] | DatetimeTZDtype:
     """
     Return a datetime64[ns] dtype appropriate for the given timezone.
@@ -172,7 +171,6 @@ def _field_accessor(name: str, field: str, docstring: str | None = None):
     return property(f)
 
 
-@set_module("pandas.arrays")
 class DatetimeArray(dtl.TimelikeOps, dtl.DatelikeOps):
     """
     Pandas ExtensionArray for tz-naive or tz-aware datetime data.
@@ -225,16 +223,15 @@ class DatetimeArray(dtl.TimelikeOps, dtl.DatelikeOps):
     Length: 2, dtype: datetime64[us]
     """
 
+    __module__ = "pandas.arrays"
+
     _typ = "datetimearray"
+    _internal_fill_value = np.datetime64("NaT", "ns")
     _recognized_scalars = (datetime, np.datetime64)
     _is_recognized_dtype: Callable[[DtypeObj], bool] = lambda x: lib.is_np_dtype(
         x, "M"
     ) or isinstance(x, DatetimeTZDtype)
     _infer_matches = ("datetime", "datetime64", "date")
-
-    @property
-    def _internal_fill_value(self) -> np.datetime64:
-        return np.datetime64("NaT", self.unit)
 
     @property
     def _scalar_type(self) -> type[Timestamp]:
@@ -396,7 +393,6 @@ class DatetimeArray(dtl.TimelikeOps, dtl.DatelikeOps):
             )
 
         data_unit = np.datetime_data(subarr.dtype)[0]
-        data_unit = cast("TimeUnit", data_unit)
         data_dtype = tz_to_dtype(tz, data_unit)
         result = cls._simple_new(subarr, freq=inferred_freq, dtype=data_dtype)
         if unit is not None and unit != result.unit:
@@ -897,13 +893,13 @@ class DatetimeArray(dtl.TimelikeOps, dtl.DatelikeOps):
         DatetimeIndex(['2014-08-01 09:00:00+02:00',
                        '2014-08-01 10:00:00+02:00',
                        '2014-08-01 11:00:00+02:00'],
-                      dtype='datetime64[us, Europe/Berlin]', freq='h')
+                      dtype='datetime64[ns, Europe/Berlin]', freq='h')
 
         >>> dti.tz_convert("US/Central")
         DatetimeIndex(['2014-08-01 02:00:00-05:00',
                        '2014-08-01 03:00:00-05:00',
                        '2014-08-01 04:00:00-05:00'],
-                      dtype='datetime64[us, US/Central]', freq='h')
+                      dtype='datetime64[ns, US/Central]', freq='h')
 
         With the ``tz=None``, we can remove the timezone (after converting
         to UTC if necessary):
@@ -916,13 +912,13 @@ class DatetimeArray(dtl.TimelikeOps, dtl.DatelikeOps):
         DatetimeIndex(['2014-08-01 09:00:00+02:00',
                        '2014-08-01 10:00:00+02:00',
                        '2014-08-01 11:00:00+02:00'],
-                        dtype='datetime64[us, Europe/Berlin]', freq='h')
+                        dtype='datetime64[ns, Europe/Berlin]', freq='h')
 
         >>> dti.tz_convert(None)
         DatetimeIndex(['2014-08-01 07:00:00',
                        '2014-08-01 08:00:00',
                        '2014-08-01 09:00:00'],
-                        dtype='datetime64[us]', freq='h')
+                        dtype='datetime64[ns]', freq='h')
         """  # noqa: E501
         tz = timezones.maybe_get_tz(tz)
 
@@ -1013,7 +1009,7 @@ default 'raise'
         >>> tz_naive
         DatetimeIndex(['2018-03-01 09:00:00', '2018-03-02 09:00:00',
                        '2018-03-03 09:00:00'],
-                      dtype='datetime64[us]', freq='D')
+                      dtype='datetime64[ns]', freq='D')
 
         Localize DatetimeIndex in US/Eastern time zone:
 
@@ -1022,7 +1018,7 @@ default 'raise'
         DatetimeIndex(['2018-03-01 09:00:00-05:00',
                        '2018-03-02 09:00:00-05:00',
                        '2018-03-03 09:00:00-05:00'],
-                      dtype='datetime64[us, US/Eastern]', freq=None)
+                      dtype='datetime64[ns, US/Eastern]', freq=None)
 
         With the ``tz=None``, we can remove the time zone information
         while keeping the local time (not converted to UTC):
@@ -1030,7 +1026,7 @@ default 'raise'
         >>> tz_aware.tz_localize(None)
         DatetimeIndex(['2018-03-01 09:00:00', '2018-03-02 09:00:00',
                        '2018-03-03 09:00:00'],
-                      dtype='datetime64[us]', freq=None)
+                      dtype='datetime64[ns]', freq=None)
 
         Be careful with DST changes. When there is sequential data, pandas can
         infer the DST time:
@@ -1050,7 +1046,7 @@ default 'raise'
         4   2018-10-28 02:30:00+01:00
         5   2018-10-28 03:00:00+01:00
         6   2018-10-28 03:30:00+01:00
-        dtype: datetime64[us, CET]
+        dtype: datetime64[s, CET]
 
         In some cases, inferring the DST is impossible. In such cases, you can
         pass an ndarray to the ambiguous parameter to set the DST explicitly
@@ -1062,7 +1058,7 @@ default 'raise'
         0   2018-10-28 01:20:00+02:00
         1   2018-10-28 02:36:00+02:00
         2   2018-10-28 03:46:00+01:00
-        dtype: datetime64[us, CET]
+        dtype: datetime64[s, CET]
 
         If the DST transition causes nonexistent times, you can shift these
         dates forward or backwards with a timedelta object or `'shift_forward'`
@@ -1183,12 +1179,12 @@ default 'raise'
         DatetimeIndex(['2014-08-01 10:00:00+05:30',
                        '2014-08-01 11:00:00+05:30',
                        '2014-08-01 12:00:00+05:30'],
-                        dtype='datetime64[us, Asia/Calcutta]', freq='h')
+                        dtype='datetime64[ns, Asia/Calcutta]', freq='h')
         >>> idx.normalize()
         DatetimeIndex(['2014-08-01 00:00:00+05:30',
                        '2014-08-01 00:00:00+05:30',
                        '2014-08-01 00:00:00+05:30'],
-                       dtype='datetime64[us, Asia/Calcutta]', freq=None)
+                       dtype='datetime64[ns, Asia/Calcutta]', freq=None)
         """
         new_values = normalize_i8_timestamps(self.asi8, self.tz, reso=self._creso)
         dt64_values = new_values.view(self._ndarray.dtype)
@@ -1312,7 +1308,7 @@ default 'raise'
         0   2018-01-31
         1   2018-02-28
         2   2018-03-31
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
         >>> s.dt.month_name()
         0     January
         1    February
@@ -1322,7 +1318,7 @@ default 'raise'
         >>> idx = pd.date_range(start="2018-01", freq="ME", periods=3)
         >>> idx
         DatetimeIndex(['2018-01-31', '2018-02-28', '2018-03-31'],
-                      dtype='datetime64[us]', freq='ME')
+                      dtype='datetime64[ns]', freq='ME')
         >>> idx.month_name()
         Index(['January', 'February', 'March'], dtype='str')
 
@@ -1333,7 +1329,7 @@ default 'raise'
         >>> idx = pd.date_range(start="2018-01", freq="ME", periods=3)
         >>> idx
         DatetimeIndex(['2018-01-31', '2018-02-28', '2018-03-31'],
-                      dtype='datetime64[us]', freq='ME')
+                      dtype='datetime64[ns]', freq='ME')
         >>> idx.month_name(locale="pt_BR.utf8")  # doctest: +SKIP
         Index(['Janeiro', 'Fevereiro', 'Março'], dtype='str')
         """
@@ -1380,7 +1376,7 @@ default 'raise'
         0   2018-01-01
         1   2018-01-02
         2   2018-01-03
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
         >>> s.dt.day_name()
         0       Monday
         1      Tuesday
@@ -1390,7 +1386,7 @@ default 'raise'
         >>> idx = pd.date_range(start="2018-01-01", freq="D", periods=3)
         >>> idx
         DatetimeIndex(['2018-01-01', '2018-01-02', '2018-01-03'],
-                      dtype='datetime64[us]', freq='D')
+                      dtype='datetime64[ns]', freq='D')
         >>> idx.day_name()
         Index(['Monday', 'Tuesday', 'Wednesday'], dtype='str')
 
@@ -1401,7 +1397,7 @@ default 'raise'
         >>> idx = pd.date_range(start="2018-01-01", freq="D", periods=3)
         >>> idx
         DatetimeIndex(['2018-01-01', '2018-01-02', '2018-01-03'],
-                      dtype='datetime64[us]', freq='D')
+                      dtype='datetime64[ns]', freq='D')
         >>> idx.day_name(locale="pt_BR.utf8")  # doctest: +SKIP
         Index(['Segunda', 'Terça', 'Quarta'], dtype='str')
         """
@@ -1614,7 +1610,7 @@ default 'raise'
         0   2000-12-31
         1   2001-12-31
         2   2002-12-31
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
         >>> datetime_series.dt.year
         0    2000
         1    2001
@@ -1642,7 +1638,7 @@ default 'raise'
         0   2000-01-31
         1   2000-02-29
         2   2000-03-31
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
         >>> datetime_series.dt.month
         0    1
         1    2
@@ -1671,7 +1667,7 @@ default 'raise'
         0   2000-01-01
         1   2000-01-02
         2   2000-01-03
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
         >>> datetime_series.dt.day
         0    1
         1    2
@@ -1700,7 +1696,7 @@ default 'raise'
         0   2000-01-01 00:00:00
         1   2000-01-01 01:00:00
         2   2000-01-01 02:00:00
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
         >>> datetime_series.dt.hour
         0    0
         1    1
@@ -1728,7 +1724,7 @@ default 'raise'
         0   2000-01-01 00:00:00
         1   2000-01-01 00:01:00
         2   2000-01-01 00:02:00
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
         >>> datetime_series.dt.minute
         0    0
         1    1
@@ -1757,7 +1753,7 @@ default 'raise'
         0   2000-01-01 00:00:00
         1   2000-01-01 00:00:01
         2   2000-01-01 00:00:02
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
         >>> datetime_series.dt.second
         0    0
         1    1
@@ -1785,7 +1781,7 @@ default 'raise'
         0   2000-01-01 00:00:00.000000
         1   2000-01-01 00:00:00.000001
         2   2000-01-01 00:00:00.000002
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
         >>> datetime_series.dt.microsecond
         0       0
         1       1
@@ -1985,7 +1981,7 @@ default 'raise'
         0   2018-02-27
         1   2018-02-28
         2   2018-03-01
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
         >>> s.dt.is_month_start
         0    False
         1    False
@@ -2047,7 +2043,7 @@ default 'raise'
         >>> idx = pd.date_range('2017-03-30', periods=4)
         >>> idx
         DatetimeIndex(['2017-03-30', '2017-03-31', '2017-04-01', '2017-04-02'],
-                      dtype='datetime64[us]', freq='D')
+                      dtype='datetime64[ns]', freq='D')
 
         >>> idx.is_quarter_start
         array([False, False,  True, False])
@@ -2089,7 +2085,7 @@ default 'raise'
         >>> idx = pd.date_range('2017-03-30', periods=4)
         >>> idx
         DatetimeIndex(['2017-03-30', '2017-03-31', '2017-04-01', '2017-04-02'],
-                      dtype='datetime64[us]', freq='D')
+                      dtype='datetime64[ns]', freq='D')
 
         >>> idx.is_quarter_end
         array([False,  True, False, False])
@@ -2122,7 +2118,7 @@ default 'raise'
         0   2017-12-30
         1   2017-12-31
         2   2018-01-01
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
 
         >>> dates.dt.is_year_start
         0    False
@@ -2133,7 +2129,7 @@ default 'raise'
         >>> idx = pd.date_range("2017-12-30", periods=3)
         >>> idx
         DatetimeIndex(['2017-12-30', '2017-12-31', '2018-01-01'],
-                      dtype='datetime64[us]', freq='D')
+                      dtype='datetime64[ns]', freq='D')
 
         >>> idx.is_year_start
         array([False, False,  True])
@@ -2147,7 +2143,7 @@ default 'raise'
         1   2022-01-03
         2   2023-01-02
         3   2024-01-01
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
 
         >>> dates.dt.is_year_start
         0    True
@@ -2159,7 +2155,7 @@ default 'raise'
         >>> idx = pd.date_range("2020-10-30", periods=4, freq="BYS")
         >>> idx
         DatetimeIndex(['2021-01-01', '2022-01-03', '2023-01-02', '2024-01-01'],
-                      dtype='datetime64[us]', freq='BYS-JAN')
+                      dtype='datetime64[ns]', freq='BYS-JAN')
 
         >>> idx.is_year_start
         array([ True,  True,  True,  True])
@@ -2192,7 +2188,7 @@ default 'raise'
         0   2017-12-30
         1   2017-12-31
         2   2018-01-01
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
 
         >>> dates.dt.is_year_end
         0    False
@@ -2203,7 +2199,7 @@ default 'raise'
         >>> idx = pd.date_range("2017-12-30", periods=3)
         >>> idx
         DatetimeIndex(['2017-12-30', '2017-12-31', '2018-01-01'],
-                      dtype='datetime64[us]', freq='D')
+                      dtype='datetime64[ns]', freq='D')
 
         >>> idx.is_year_end
         array([False,  True, False])
@@ -2240,7 +2236,7 @@ default 'raise'
         >>> idx = pd.date_range("2012-01-01", "2015-01-01", freq="YE")
         >>> idx
         DatetimeIndex(['2012-12-31', '2013-12-31', '2014-12-31'],
-                      dtype='datetime64[us]', freq='YE-DEC')
+                      dtype='datetime64[ns]', freq='YE-DEC')
         >>> idx.is_leap_year
         array([ True, False, False])
 
@@ -2249,7 +2245,7 @@ default 'raise'
         0   2012-12-31
         1   2013-12-31
         2   2014-12-31
-        dtype: datetime64[us]
+        dtype: datetime64[ns]
         >>> dates_series.dt.is_leap_year
         0     True
         1    False
@@ -2383,7 +2379,7 @@ default 'raise'
         >>> idx = pd.date_range("2001-01-01 00:00", periods=3)
         >>> idx
         DatetimeIndex(['2001-01-01', '2001-01-02', '2001-01-03'],
-                      dtype='datetime64[us]', freq='D')
+                      dtype='datetime64[ns]', freq='D')
         >>> idx.std()
         Timedelta('1 days 00:00:00')
         """
@@ -2939,7 +2935,7 @@ def _generate_range(
     periods: int | None,
     offset: BaseOffset,
     *,
-    unit: TimeUnit,
+    unit: str,
 ) -> Generator[Timestamp]:
     """
     Generates a sequence of dates corresponding to the specified time

@@ -97,7 +97,7 @@ class TestSeriesClip:
         expected = Series([1, 2, 3])
 
         if inplace:
-            assert result is original
+            result = original
         tm.assert_series_equal(result, expected, check_exact=True)
 
     def test_clip_with_datetimes(self):

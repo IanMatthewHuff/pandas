@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from pandas.compat.pyarrow import pa_version_under17p0
+from pandas.errors import Pandas4Warning
 
 from pandas import (
     DataFrame,
@@ -66,7 +67,7 @@ def test_to_read_gcs(gcs_buffer, format, monkeypatch, capsys, request):
             "int": [1, 3],
             "float": [2.0, np.nan],
             "str": ["t", "s"],
-            "dt": date_range("2018-06-18", periods=2, unit="ns"),
+            "dt": date_range("2018-06-18", periods=2),
         }
     )
 
@@ -80,7 +81,12 @@ def test_to_read_gcs(gcs_buffer, format, monkeypatch, capsys, request):
         df1.to_excel(path)
         df2 = read_excel(path, parse_dates=["dt"], index_col=0)
     elif format == "json":
-        df1.to_json(path, date_format="iso")
+        msg = (
+            "The default 'epoch' date format is deprecated and will be removed "
+            "in a future version, please use 'iso' date format instead."
+        )
+        with tm.assert_produces_warning(Pandas4Warning, match=msg):
+            df1.to_json(path)
         df2 = read_json(path, convert_dates=["dt"])
     elif format == "parquet":
         pytest.importorskip("pyarrow")
@@ -112,7 +118,7 @@ def test_to_read_gcs(gcs_buffer, format, monkeypatch, capsys, request):
         df2 = df1
 
     expected = df1[:]
-    if format in ["csv", "excel", "json"]:
+    if format in ["csv", "excel"]:
         expected["dt"] = expected["dt"].dt.as_unit("us")
 
     tm.assert_frame_equal(df2, expected)
