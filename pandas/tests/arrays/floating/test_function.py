@@ -171,7 +171,7 @@ def test_floating_array_numpy_sum(values, expected):
 
 
 @pytest.mark.parametrize("op", ["sum", "min", "max", "prod"])
-def test_preserve_dtypes(op, using_python_scalars):
+def test_preserve_dtypes(op):
     df = pd.DataFrame(
         {
             "A": ["a", "b", "b"],
@@ -182,10 +182,7 @@ def test_preserve_dtypes(op, using_python_scalars):
 
     # op
     result = getattr(df.C, op)()
-    if using_python_scalars:
-        assert type(result) == float
-    else:
-        assert isinstance(result, np.float64)
+    assert isinstance(result, np.float64)
 
     # groupby
     result = getattr(df.groupby("A"), op)()

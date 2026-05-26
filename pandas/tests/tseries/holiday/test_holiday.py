@@ -328,7 +328,7 @@ def test_half_open_interval_with_observance():
     start = Timestamp("2022-08-01")
     end = Timestamp("2022-08-31")
     year_offset = DateOffset(years=5)
-    expected_results = DatetimeIndex([], dtype="datetime64[us]", freq=None)
+    expected_results = DatetimeIndex([], dtype="datetime64[ns]", freq=None)
     test_cal = TestHolidayCalendar()
 
     date_interval_low = test_cal.holidays(start - year_offset, end - year_offset)
@@ -350,6 +350,7 @@ def test_holidays_with_timezone_specified_but_no_occurrences():
         start_date, end_date, return_name=True
     )
     expected_results = Series("New Year's Day", index=[start_date])
+    expected_results.index = expected_results.index.as_unit("ns")
 
     tm.assert_equal(test_case, expected_results)
 
@@ -377,7 +378,7 @@ def test_holiday_with_exclusion():
             Timestamp("2024-05-27"),
             Timestamp("2025-05-26"),
         ],
-        dtype="datetime64[us]",
+        dtype="datetime64[ns]",
     )
     tm.assert_index_equal(result, expected)
 
@@ -439,7 +440,7 @@ def test_holiday_with_multiple_exclusions():
             Timestamp("2064-01-01"),
             Timestamp("2065-01-01"),
         ],
-        dtype="datetime64[us]",
+        dtype="datetime64[ns]",
     )
     tm.assert_index_equal(result, expected)
 

@@ -31,7 +31,6 @@ jobs:
         # Prevent the include jobs from overriding other jobs
         pattern: [""]
         pandas_future_infer_string: ["1"]
-        pandas_future_python_scalars: ["0"]
         include:
           - name: "Downstream Compat"
             env_file: actions-313-downstream_compat.yaml
@@ -76,10 +75,6 @@ jobs:
             env_file: actions-313.yaml
             pandas_future_infer_string: "0"
             platform: ubuntu-24.04
-          - name: "PANDAS_FUTURE_PYTHON_SCALARS=1"
-            env_file: actions-313.yaml
-            pandas_future_python_scalars: "1"
-            platform: ubuntu-24.04
           - name: "Numpy Dev"
             env_file: actions-313-numpydev.yaml
             pattern: "not slow and not network and not single_cpu"
@@ -97,7 +92,6 @@ jobs:
       LC_ALL: ${{ matrix.lc_all || '' }}
       PANDAS_CI: '1'
       PANDAS_FUTURE_INFER_STRING: ${{ matrix.pandas_future_infer_string || '1' }}
-      PANDAS_FUTURE_PYTHON_SCALARS: ${{ matrix.pandas_future_python_scalars || '0' }}
       TEST_ARGS: ${{ matrix.test_args || '' }}
       PYTEST_WORKERS: 'auto'
       PYTEST_TARGET: ${{ matrix.pytest_target || 'pandas' }}
@@ -124,7 +118,7 @@ jobs:
           - 3306:3306
 
       postgres:
-        image: postgres:18
+        image: postgres:17
         env:
           PGUSER: postgres
           POSTGRES_USER: postgres
@@ -139,13 +133,13 @@ jobs:
           - 5432:5432
 
       moto:
-        image: motoserver/moto:5.1.18
+        image: motoserver/moto:5.0.27
         ports:
           - 5000:5000
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v6
+      uses: actions/checkout@v5
       with:
         fetch-depth: 0
 
@@ -167,9 +161,7 @@ jobs:
       id: build
       uses: ./.github/actions/build_pandas
       with:
-        # python3.14t/cpython/pyatomic_gcc.h:63:10:
-        #   error: ‘__atomic_fetch_add_8’
-        #   writing 8 bytes into a region of size 0 overflows the destination [-Werror=stringop-overflow=]
+        # xref https://github.com/cython/cython/issues/6870
         werror: ${{ matrix.name != 'Freethreading' }}
 
     - name: Test (not single_cpu)
@@ -206,7 +198,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -217,11 +209,6 @@ jobs:
 
       - name: Build Pandas
         uses: ./.github/actions/build_pandas
-        with:
-          # Windows contains a lot of warnings regarding unsafe type conversion.
-          # It's possible to replicate some of them in clang with the `-Wconversion` flag.
-          # Tracking issue: https://github.com/pandas-dev/pandas/issues/63701
-          werror: ${{ runner.os != 'Windows' }}
 
       - name: Test
         uses: ./.github/actions/run-tests
@@ -229,7 +216,7 @@ jobs:
   Linux-32-bit:
     runs-on: ubuntu-24.04
     container:
-      image: quay.io/pypa/manylinux_2_28_i686
+      image: quay.io/pypa/manylinux2014_i686
       options: --platform linux/386
     steps:
       - name: Checkout pandas Repo
@@ -349,7 +336,7 @@ jobs:
       PYTEST_TARGET: pandas
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -386,7 +373,7 @@ jobs:
       cancel-in-progress: true
     steps:
       - name: Checkout pandas Repo
-        uses: actions/checkout@v6
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 

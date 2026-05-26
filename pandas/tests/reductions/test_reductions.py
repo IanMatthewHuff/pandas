@@ -37,10 +37,10 @@ def get_objs():
         Index([True, False] * 5, name="a"),
         Index(np.arange(10), dtype=np.int64, name="a"),
         Index(np.arange(10), dtype=np.float64, name="a"),
-        DatetimeIndex(date_range("2020-01-01", periods=10, unit="ns"), name="a"),
-        DatetimeIndex(
-            date_range("2020-01-01", periods=10, unit="ns"), name="a"
-        ).tz_localize(tz="US/Eastern"),
+        DatetimeIndex(date_range("2020-01-01", periods=10), name="a"),
+        DatetimeIndex(date_range("2020-01-01", periods=10), name="a").tz_localize(
+            tz="US/Eastern"
+        ),
         PeriodIndex(period_range("2020-01-01", periods=10, freq="D"), name="a"),
         Index([str(i) for i in range(10)], name="a"),
     ]
@@ -198,8 +198,7 @@ class TestReductions:
     def test_same_tz_min_max_axis_1(self, op, expected_col):
         # GH 10390
         df = DataFrame(
-            date_range("2016-01-01 00:00:00", periods=3, tz="UTC", unit="ns"),
-            columns=["a"],
+            date_range("2016-01-01 00:00:00", periods=3, tz="UTC"), columns=["a"]
         )
         df["b"] = df.a.subtract(Timedelta(seconds=3600))
         result = getattr(df, op)(axis=1)
@@ -230,7 +229,7 @@ class TestReductions:
 
 class TestIndexReductions:
     # Note: the name TestIndexReductions indicates these tests
-    #  were moved from an Index-specific test file, _not_ that these tests are
+    #  were moved from a Index-specific test file, _not_ that these tests are
     #  intended long-term to be Index-specific
 
     @pytest.mark.parametrize(
@@ -1269,15 +1268,11 @@ class TestSeriesReductions:
         expected = np.uint64(10000000000000000000)
         tm.assert_almost_equal(result, expected)
 
-    def test_signedness_preserved_after_sum(self, using_python_scalars):
+    def test_signedness_preserved_after_sum(self):
         # GH 37491
         ser = Series([1, 2, 3, 4])
 
-        result = ser.astype("uint8").sum()
-        if using_python_scalars:
-            assert isinstance(result, int)
-        else:
-            assert isinstance(result, np.uint64)
+        assert ser.astype("uint8").sum().dtype == "uint64"
 
 
 class TestDatetime64SeriesReductions:
@@ -1370,7 +1365,7 @@ class TestCategoricalSeriesReductions:
         [
             (list("abc"), list("abc")),
             (list("abc"), list("cba")),
-            ([*list("abc"), np.nan], list("cba")),
+            (list("abc") + [np.nan], list("cba")),
             ([1, 2, 3], [3, 2, 1]),
             ([1, 2, 3, np.nan], [3, 2, 1]),
         ],

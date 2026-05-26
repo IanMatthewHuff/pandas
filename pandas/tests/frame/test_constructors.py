@@ -889,15 +889,15 @@ class TestDataFrameConstructors:
         tm.assert_frame_equal(result_Timestamp, expected)
 
     @pytest.mark.parametrize(
-        "klass,exp_dtype",
+        "klass,name",
         [
-            (lambda x: np.timedelta64(x, "D"), "m8[s]"),
-            (lambda x: timedelta(days=x), "m8[us]"),
-            (lambda x: Timedelta(x, "D"), "m8[s]"),
-            (lambda x: Timedelta(x, "D").as_unit("ms"), "m8[ms]"),
+            (lambda x: np.timedelta64(x, "D"), "timedelta64"),
+            (lambda x: timedelta(days=x), "pytimedelta"),
+            (lambda x: Timedelta(x, "D"), "Timedelta[ns]"),
+            (lambda x: Timedelta(x, "D").as_unit("s"), "Timedelta[s]"),
         ],
     )
-    def test_constructor_dict_timedelta64_index(self, klass, exp_dtype):
+    def test_constructor_dict_timedelta64_index(self, klass, name):
         # GH 10160
         td_as_int = [1, 2, 3, 4]
 
@@ -912,7 +912,6 @@ class TestDataFrameConstructors:
             ],
             index=[Timedelta(td, "D") for td in td_as_int],
         )
-        expected.index = expected.index.astype(exp_dtype)
 
         result = DataFrame(data)
 
@@ -1870,7 +1869,7 @@ class TestDataFrameConstructors:
         )
         tm.assert_series_equal(result, expected)
 
-        # check with ndarray construction ndim==0 (e.g. we are passing an ndim 0
+        # check with ndarray construction ndim==0 (e.g. we are passing a ndim 0
         # ndarray with a dtype specified)
         df = DataFrame(
             {
@@ -1884,15 +1883,15 @@ class TestDataFrameConstructors:
         )
         result = df.dtypes
         expected = Series(
-            [
-                np.dtype("float64"),
-                np.dtype("int64"),
+            [np.dtype("float64")]
+            + [np.dtype("int64")]
+            + [
                 np.dtype("object")
                 if not using_infer_string
-                else pd.StringDtype(na_value=np.nan),
-                np.dtype("float64"),
-                np.dtype(intname),
-            ],
+                else pd.StringDtype(na_value=np.nan)
+            ]
+            + [np.dtype("float64")]
+            + [np.dtype(intname)],
             index=["a", "b", "c", floatname, intname],
         )
         tm.assert_series_equal(result, expected)
@@ -1910,15 +1909,15 @@ class TestDataFrameConstructors:
         )
         result = df.dtypes
         expected = Series(
-            [
-                np.dtype("float64"),
-                np.dtype("int64"),
+            [np.dtype("float64")]
+            + [np.dtype("int64")]
+            + [
                 np.dtype("object")
                 if not using_infer_string
-                else pd.StringDtype(na_value=np.nan),
-                np.dtype("float64"),
-                np.dtype(intname),
-            ],
+                else pd.StringDtype(na_value=np.nan)
+            ]
+            + [np.dtype("float64")]
+            + [np.dtype(intname)],
             index=["a", "b", "c", floatname, intname],
         )
         tm.assert_series_equal(result, expected)
@@ -2908,7 +2907,7 @@ class TestDataFrameConstructorWithDatetimeTZ:
     def test_construction_preserves_tzaware_dtypes(self, tz):
         # after GH#7822
         # these retain the timezones on dict construction
-        dr = date_range("2011/1/1", "2012/1/1", freq="W-FRI", unit="ns")
+        dr = date_range("2011/1/1", "2012/1/1", freq="W-FRI")
         dr_tz = dr.tz_localize(tz)
         df = DataFrame({"A": "foo", "B": dr_tz}, index=dr)
         tz_expected = DatetimeTZDtype("ns", dr_tz.tzinfo)
@@ -3014,7 +3013,7 @@ class TestDataFrameConstructorWithDatetimeTZ:
     def test_frame_timeseries_column(self):
         # GH19157
         dr = date_range(
-            start="20130101T10:00:00", periods=3, freq="min", tz="US/Eastern", unit="ns"
+            start="20130101T10:00:00", periods=3, freq="min", tz="US/Eastern"
         )
         result = DataFrame(dr, columns=["timestamps"])
         expected = DataFrame(
@@ -3259,8 +3258,17 @@ class TestFromScalar:
 
     @pytest.mark.parametrize("cls", [timedelta, np.timedelta64])
     def test_from_out_of_bounds_ns_timedelta(
-        self, constructor, cls, box, frame_or_series
+        self, constructor, cls, request, box, frame_or_series
     ):
+        # scalar that won't fit in nanosecond td64, but will fit in microsecond
+        if box is list or (frame_or_series is Series and box is dict):
+            mark = pytest.mark.xfail(
+                reason="TimedeltaArray constructor has been updated to cast td64 "
+                "to non-nano, but TimedeltaArray._from_sequence has not",
+                strict=True,
+            )
+            request.applymarker(mark)
+
         scalar = datetime(9999, 1, 1) - datetime(1970, 1, 1)
         exp_dtype = "m8[us]"  # smallest reso that fits
         if cls is np.timedelta64:

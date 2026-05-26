@@ -35,8 +35,8 @@ class TestDataFrameReplace:
         datetime_frame.loc[datetime_frame.index[-5:], "A"] = np.nan
 
         tsframe = datetime_frame.copy()
-        result = tsframe.replace(np.nan, 0, inplace=True)
-        assert result is tsframe
+        return_value = tsframe.replace(np.nan, 0, inplace=True)
+        assert return_value is None
         tm.assert_frame_equal(tsframe, datetime_frame.fillna(0))
 
         # mixed type
@@ -51,8 +51,8 @@ class TestDataFrameReplace:
         tm.assert_frame_equal(result, expected)
 
         tsframe = datetime_frame.copy()
-        result = tsframe.replace([np.nan], [0], inplace=True)
-        assert result is tsframe
+        return_value = tsframe.replace([np.nan], [0], inplace=True)
+        assert return_value is None
         tm.assert_frame_equal(tsframe, datetime_frame.fillna(0))
 
     @pytest.mark.parametrize(
@@ -105,7 +105,8 @@ class TestDataFrameReplace:
             result = df.replace(to_replace, values, regex=True, inplace=inplace)
 
         if inplace:
-            assert result is df
+            assert result is None
+            result = df
 
         expected = DataFrame(expected)
         tm.assert_frame_equal(result, expected)
@@ -159,8 +160,8 @@ class TestDataFrameReplace:
         to_replace_res = [r"\s*\.\s*", r"a"]
         values = [np.nan, "crap"]
         res = dfmix.copy()
-        result = res.replace(to_replace_res, values, inplace=True, regex=True)
-        assert result is res
+        return_value = res.replace(to_replace_res, values, inplace=True, regex=True)
+        assert return_value is None
         expec = DataFrame({"a": mix_ab["a"], "b": ["crap", "b", np.nan, np.nan]})
         tm.assert_frame_equal(res, expec)
 
@@ -168,8 +169,8 @@ class TestDataFrameReplace:
         to_replace_res = [r"\s*(\.)\s*", r"(a|b)"]
         values = [r"\1\1", r"\1_crap"]
         res = dfmix.copy()
-        result = res.replace(to_replace_res, values, inplace=True, regex=True)
-        assert result is res
+        return_value = res.replace(to_replace_res, values, inplace=True, regex=True)
+        assert return_value is None
         expec = DataFrame({"a": mix_ab["a"], "b": ["a_crap", "b_crap", "..", ".."]})
         tm.assert_frame_equal(res, expec)
 
@@ -178,16 +179,16 @@ class TestDataFrameReplace:
         to_replace_res = [r"\s*(\.)\s*", r"a", r"(b)"]
         values = [r"\1\1", r"crap", r"\1_crap"]
         res = dfmix.copy()
-        result = res.replace(to_replace_res, values, inplace=True, regex=True)
-        assert result is res
+        return_value = res.replace(to_replace_res, values, inplace=True, regex=True)
+        assert return_value is None
         expec = DataFrame({"a": mix_ab["a"], "b": ["crap", "b_crap", "..", ".."]})
         tm.assert_frame_equal(res, expec)
 
         to_replace_res = [r"\s*(\.)\s*", r"a", r"(b)"]
         values = [r"\1\1", r"crap", r"\1_crap"]
         res = dfmix.copy()
-        result = res.replace(regex=to_replace_res, value=values, inplace=True)
-        assert result is res
+        return_value = res.replace(regex=to_replace_res, value=values, inplace=True)
+        assert return_value is None
         expec = DataFrame({"a": mix_ab["a"], "b": ["crap", "b_crap", "..", ".."]})
         tm.assert_frame_equal(res, expec)
 
@@ -202,10 +203,10 @@ class TestDataFrameReplace:
         # frame
         res = dfmix.replace({"b": r"\s*\.\s*"}, {"b": np.nan}, regex=True)
         res2 = dfmix.copy()
-        result = res2.replace(
+        return_value = res2.replace(
             {"b": r"\s*\.\s*"}, {"b": np.nan}, inplace=True, regex=True
         )
-        assert result is res2
+        assert return_value is None
         expec = DataFrame(
             {"a": mix_abc["a"], "b": ["a", "b", np.nan, np.nan], "c": mix_abc["c"]}
         )
@@ -216,10 +217,10 @@ class TestDataFrameReplace:
         # whole frame
         res = dfmix.replace({"b": r"\s*(\.)\s*"}, {"b": r"\1ty"}, regex=True)
         res2 = dfmix.copy()
-        result = res2.replace(
+        return_value = res2.replace(
             {"b": r"\s*(\.)\s*"}, {"b": r"\1ty"}, inplace=True, regex=True
         )
-        assert result is res2
+        assert return_value is None
         expec = DataFrame(
             {"a": mix_abc["a"], "b": ["a", "b", ".ty", ".ty"], "c": mix_abc["c"]}
         )
@@ -228,10 +229,10 @@ class TestDataFrameReplace:
 
         res = dfmix.replace(regex={"b": r"\s*(\.)\s*"}, value={"b": r"\1ty"})
         res2 = dfmix.copy()
-        result = res2.replace(
+        return_value = res2.replace(
             regex={"b": r"\s*(\.)\s*"}, value={"b": r"\1ty"}, inplace=True
         )
-        assert result is res2
+        assert return_value is None
         expec = DataFrame(
             {"a": mix_abc["a"], "b": ["a", "b", ".ty", ".ty"], "c": mix_abc["c"]}
         )
@@ -245,15 +246,15 @@ class TestDataFrameReplace:
         )
         res = dfmix.replace("a", {"b": np.nan}, regex=True)
         res2 = dfmix.copy()
-        result = res2.replace("a", {"b": np.nan}, regex=True, inplace=True)
-        assert result is res2
+        return_value = res2.replace("a", {"b": np.nan}, regex=True, inplace=True)
+        assert return_value is None
         tm.assert_frame_equal(res, expec)
         tm.assert_frame_equal(res2, expec)
 
         res = dfmix.replace("a", {"b": np.nan}, regex=True)
         res2 = dfmix.copy()
-        result = res2.replace(regex="a", value={"b": np.nan}, inplace=True)
-        assert result is res2
+        return_value = res2.replace(regex="a", value={"b": np.nan}, inplace=True)
+        assert return_value is None
         expec = DataFrame(
             {"a": mix_abc["a"], "b": [np.nan, "b", ".", "."], "c": mix_abc["c"]}
         )
@@ -266,11 +267,13 @@ class TestDataFrameReplace:
         res = dfmix.replace({"b": {r"\s*\.\s*": np.nan}}, regex=True)
         res2 = dfmix.copy()
         res4 = dfmix.copy()
-        result = res2.replace({"b": {r"\s*\.\s*": np.nan}}, inplace=True, regex=True)
-        assert result is res2
+        return_value = res2.replace(
+            {"b": {r"\s*\.\s*": np.nan}}, inplace=True, regex=True
+        )
+        assert return_value is None
         res3 = dfmix.replace(regex={"b": {r"\s*\.\s*": np.nan}})
-        result = res4.replace(regex={"b": {r"\s*\.\s*": np.nan}}, inplace=True)
-        assert result is res4
+        return_value = res4.replace(regex={"b": {r"\s*\.\s*": np.nan}}, inplace=True)
+        assert return_value is None
         expec = DataFrame(
             {"a": mix_abc["a"], "b": ["a", "b", np.nan, np.nan], "c": mix_abc["c"]}
         )
@@ -310,10 +313,14 @@ class TestDataFrameReplace:
         res = df.replace([r"\s*\.\s*", "a|b"], np.nan, regex=True)
         res2 = df.copy()
         res3 = df.copy()
-        result = res2.replace([r"\s*\.\s*", "a|b"], np.nan, regex=True, inplace=True)
-        assert result is res2
-        result = res3.replace(regex=[r"\s*\.\s*", "a|b"], value=np.nan, inplace=True)
-        assert result is res3
+        return_value = res2.replace(
+            [r"\s*\.\s*", "a|b"], np.nan, regex=True, inplace=True
+        )
+        assert return_value is None
+        return_value = res3.replace(
+            regex=[r"\s*\.\s*", "a|b"], value=np.nan, inplace=True
+        )
+        assert return_value is None
         tm.assert_frame_equal(res, expec)
         tm.assert_frame_equal(res2, expec)
         tm.assert_frame_equal(res3, expec)
@@ -323,11 +330,11 @@ class TestDataFrameReplace:
         df = DataFrame(mix_abc)
         res = df.replace(r"\s*\.\s*", 0, regex=True)
         res2 = df.copy()
-        result = res2.replace(r"\s*\.\s*", 0, inplace=True, regex=True)
-        assert result is res2
+        return_value = res2.replace(r"\s*\.\s*", 0, inplace=True, regex=True)
+        assert return_value is None
         res3 = df.copy()
-        result = res3.replace(regex=r"\s*\.\s*", value=0, inplace=True)
-        assert result is res3
+        return_value = res3.replace(regex=r"\s*\.\s*", value=0, inplace=True)
+        assert return_value is None
         expec = DataFrame({"a": mix_abc["a"], "b": ["a", "b", 0, 0], "c": mix_abc["c"]})
         expec["c"] = expec["c"].astype(object)
         tm.assert_frame_equal(res, expec)
@@ -338,11 +345,11 @@ class TestDataFrameReplace:
         df = DataFrame(mix_abc)
         res = df.replace([r"\s*\.\s*", "b"], 0, regex=True)
         res2 = df.copy()
-        result = res2.replace([r"\s*\.\s*", "b"], 0, regex=True, inplace=True)
-        assert result is res2
+        return_value = res2.replace([r"\s*\.\s*", "b"], 0, regex=True, inplace=True)
+        assert return_value is None
         res3 = df.copy()
-        result = res3.replace(regex=[r"\s*\.\s*", "b"], value=0, inplace=True)
-        assert result is res3
+        return_value = res3.replace(regex=[r"\s*\.\s*", "b"], value=0, inplace=True)
+        assert return_value is None
         expec = DataFrame(
             {"a": mix_abc["a"], "b": ["a", 0, 0, 0], "c": ["a", 0, np.nan, "d"]}
         )
@@ -356,11 +363,11 @@ class TestDataFrameReplace:
         s2 = Series({"b": np.nan})
         res = df.replace(s1, s2, regex=True)
         res2 = df.copy()
-        result = res2.replace(s1, s2, inplace=True, regex=True)
-        assert result is res2
+        return_value = res2.replace(s1, s2, inplace=True, regex=True)
+        assert return_value is None
         res3 = df.copy()
-        result = res3.replace(regex=s1, value=s2, inplace=True)
-        assert result is res3
+        return_value = res3.replace(regex=s1, value=s2, inplace=True)
+        assert return_value is None
         expec = DataFrame(
             {"a": mix_abc["a"], "b": ["a", "b", np.nan, np.nan], "c": mix_abc["c"]}
         )
@@ -575,8 +582,8 @@ class TestDataFrameReplace:
         result = df.replace(0, 0.5)
         tm.assert_frame_equal(result, expected)
 
-        result = df.replace(0, 0.5, inplace=True)
-        assert result is df
+        return_value = df.replace(0, 0.5, inplace=True)
+        assert return_value is None
         tm.assert_frame_equal(df, expected)
 
     def test_replace_mixed_int_block_splitting(self):
@@ -802,9 +809,7 @@ class TestDataFrameReplace:
             (
                 DataFrame(
                     {
-                        "A": date_range(
-                            "20130101", periods=3, tz="US/Eastern", unit="ns"
-                        ),
+                        "A": date_range("20130101", periods=3, tz="US/Eastern"),
                         "B": [0, np.nan, 2],
                     }
                 ),
@@ -886,8 +891,8 @@ class TestDataFrameReplace:
         result = df.replace(to_rep, values)
         expected = df.copy()
         for rep, value in zip(to_rep, values):
-            result = expected.replace(rep, value, inplace=True)
-            assert result is expected
+            return_value = expected.replace(rep, value, inplace=True)
+            assert return_value is None
         tm.assert_frame_equal(result, expected)
 
         msg = r"Replacement lists must match in length\. Expecting 3 got 2"
@@ -914,8 +919,8 @@ class TestDataFrameReplace:
         result = df.replace(to_rep, -1)
         expected = df.copy()
         for rep in to_rep:
-            result = expected.replace(rep, -1, inplace=True)
-            assert result is expected
+            return_value = expected.replace(rep, -1, inplace=True)
+            assert return_value is None
         tm.assert_frame_equal(result, expected)
 
     def test_replace_limit(self):
@@ -1065,14 +1070,14 @@ class TestDataFrameReplace:
         # behaving poorly when presented with a datetime64[ns, tz]
         df = DataFrame(
             {
-                "A": date_range("20130101", periods=3, tz="US/Eastern", unit="ns"),
+                "A": date_range("20130101", periods=3, tz="US/Eastern"),
                 "B": [0, np.nan, 2],
             }
         )
         result = df.replace(np.nan, 1)
         expected = DataFrame(
             {
-                "A": date_range("20130101", periods=3, tz="US/Eastern", unit="ns"),
+                "A": date_range("20130101", periods=3, tz="US/Eastern"),
                 "B": Series([0, 1, 2], dtype="float64"),
             }
         )
@@ -1084,7 +1089,7 @@ class TestDataFrameReplace:
         result = df.replace(0, np.nan)
         expected = DataFrame(
             {
-                "A": date_range("20130101", periods=3, tz="US/Eastern", unit="ns"),
+                "A": date_range("20130101", periods=3, tz="US/Eastern"),
                 "B": [np.nan, np.nan, 2],
             }
         )
@@ -1267,8 +1272,8 @@ class TestDataFrameReplace:
         with pytest.raises(AssertionError, match=msg):
             # ensure non-inplace call does not affect original
             tm.assert_frame_equal(df, expected)
-        result = df.replace(replace_dict, 2, inplace=True)
-        assert result is df
+        return_value = df.replace(replace_dict, 2, inplace=True)
+        assert return_value is None
         tm.assert_frame_equal(df, expected)
 
     def test_replace_value_category_type(self):
@@ -1503,7 +1508,7 @@ class TestDataFrameReplaceRegex:
         result = df.replace(to_replace, value, inplace=inplace, regex=regex)
 
         if inplace:
-            assert result is df
+            assert result is None
             result = df
 
         if value is np.nan:

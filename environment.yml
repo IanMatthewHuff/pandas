@@ -9,8 +9,8 @@ dependencies:
   # build dependencies
   - versioneer
   - cython<4.0.0a0
-  - meson>=1.2.1,<2
-  - meson-python>=0.17.1,<1
+  - meson=1.2.1
+  - meson-python=0.13.1
 
   # test dependencies
   - pytest>=8.3.4
@@ -86,8 +86,7 @@ dependencies:
   - natsort  # DataFrame.sort_values doctest
   - pickleshare  # Needed for IPython Sphinx directive in the docs GH#60429
   - numpydoc
-  # temporary installed with pip with custom patch until released
-  # - pydata-sphinx-theme=0.16
+  - pydata-sphinx-theme=0.16
   - pytest-cython  # doctest
   - sphinx
   - sphinx-design
@@ -127,4 +126,3 @@ dependencies:
 
   - pip:
       - tzdata>=2023.3
-      - https://github.com/jorisvandenbossche/pydata-sphinx-theme/archive/refs/heads/v0.16.1+dismissable-announcement-banner.zip

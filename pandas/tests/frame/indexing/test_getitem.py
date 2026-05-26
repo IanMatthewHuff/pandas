@@ -153,7 +153,7 @@ class TestGetitemListLike:
 
         tm.assert_frame_equal(result, expected)
 
-        idx = idx_type([*keys, missing])
+        idx = idx_type(keys + [missing])
         with pytest.raises(KeyError, match="not in index"):
             frame[idx]
 
@@ -176,9 +176,7 @@ class TestGetitemListLike:
         # GH 46671
         df = DataFrame(
             list(range(10)),
-            index=date_range(
-                "01-01-2022", periods=10, freq=DateOffset(days=1), unit="ns"
-            ),
+            index=date_range("01-01-2022", periods=10, freq=DateOffset(days=1)),
         )
         result = df.loc["2022-01-01":"2022-01-03"]
         expected = DataFrame(
@@ -194,7 +192,7 @@ class TestGetitemListLike:
         df = DataFrame(
             list(range(10)),
             index=date_range(
-                "01-01-2022", periods=10, freq=DateOffset(days=1, hours=2), unit="ns"
+                "01-01-2022", periods=10, freq=DateOffset(days=1, hours=2)
             ),
         )
         result = df.loc["2022-01-01":"2022-01-03"]
@@ -210,9 +208,7 @@ class TestGetitemListLike:
 
         df = DataFrame(
             list(range(10)),
-            index=date_range(
-                "01-01-2022", periods=10, freq=DateOffset(minutes=3), unit="ns"
-            ),
+            index=date_range("01-01-2022", periods=10, freq=DateOffset(minutes=3)),
         )
         result = df.loc["2022-01-01":"2022-01-03"]
         tm.assert_frame_equal(result, df)
