@@ -80,7 +80,7 @@ def _new_PeriodIndex(cls, **d):
 
 
 @inherit_names(
-    ["strftime", "start_time", "end_time", *PeriodArray._field_ops],
+    ["strftime", "start_time", "end_time"] + PeriodArray._field_ops,
     PeriodArray,
     wrap=True,
 )
@@ -101,13 +101,8 @@ class PeriodIndex(DatetimeIndexOpsMixin):
         One of pandas period strings or corresponding objects.
     dtype : str or PeriodDtype, default None
         A dtype from which to extract a freq.
-    copy : bool, default None
-        Whether to copy input data, only relevant for array, Series, and Index
-        inputs (for other input, e.g. a list, a new array is created anyway).
-        Defaults to True for array input and False for Index/Series.
-        Set to False to avoid copying array input at your own risk (if you
-        know the input data won't be modified elsewhere).
-        Set to True to force copying Series/Index input up front.
+    copy : bool
+        Make a copy of input ndarray.
     name : str, default None
         Name of the resulting PeriodIndex.
 
@@ -205,17 +200,17 @@ class PeriodIndex(DatetimeIndexOpsMixin):
     @property
     @doc(PeriodArray.hour.fget)
     def hour(self) -> Index:
-        return Index(self._data.hour, name=self.name, copy=False)
+        return Index(self._data.hour, name=self.name)
 
     @property
     @doc(PeriodArray.minute.fget)
     def minute(self) -> Index:
-        return Index(self._data.minute, name=self.name, copy=False)
+        return Index(self._data.minute, name=self.name)
 
     @property
     @doc(PeriodArray.second.fget)
     def second(self) -> Index:
-        return Index(self._data.second, name=self.name, copy=False)
+        return Index(self._data.second, name=self.name)
 
     # ------------------------------------------------------------------------
     # Index Constructors
@@ -225,7 +220,7 @@ class PeriodIndex(DatetimeIndexOpsMixin):
         data=None,
         freq=None,
         dtype: Dtype | None = None,
-        copy: bool | None = None,
+        copy: bool = False,
         name: Hashable | None = None,
     ) -> Self:
         refs = None
@@ -235,9 +230,6 @@ class PeriodIndex(DatetimeIndexOpsMixin):
         name = maybe_extract_name(name, data, cls)
 
         freq = validate_dtype_freq(dtype, freq)
-
-        # GH#63388
-        data, copy = cls._maybe_copy_array_input(data, copy, dtype)
 
         # PeriodIndex allow PeriodIndex(period_index, freq=different)
         # Let's not encourage that kind of behavior in PeriodArray.
@@ -410,7 +402,7 @@ class PeriodIndex(DatetimeIndexOpsMixin):
             Array of booleans where data is not NA.
         """
         if isinstance(where, DatetimeIndex):
-            where = PeriodIndex(where._values, freq=self.freq, copy=False)
+            where = PeriodIndex(where._values, freq=self.freq)
         elif not isinstance(where, PeriodIndex):
             raise TypeError("asof_locs `where` must be DatetimeIndex or PeriodIndex")
 
@@ -625,4 +617,4 @@ def period_range(
     data, freq = PeriodArray._generate_range(start, end, periods, freq)
     dtype = PeriodDtype(freq)
     data = PeriodArray(data, dtype=dtype)
-    return PeriodIndex(data, name=name, copy=False)
+    return PeriodIndex(data, name=name)

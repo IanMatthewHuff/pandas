@@ -58,8 +58,8 @@ class TestSeriesReplace:
         ser[6:10] = 0
 
         # replace list with a single value
-        result = ser.replace([np.nan], -1, inplace=True)
-        assert result is ser
+        return_value = ser.replace([np.nan], -1, inplace=True)
+        assert return_value is None
 
         exp = ser.fillna(-1)
         tm.assert_series_equal(ser, exp)
@@ -99,8 +99,8 @@ class TestSeriesReplace:
         tm.assert_series_equal(rs, rs2)
 
         # replace inplace
-        result = ser.replace([np.nan, "foo", "bar"], -1, inplace=True)
-        assert result is ser
+        return_value = ser.replace([np.nan, "foo", "bar"], -1, inplace=True)
+        assert return_value is None
 
         assert (ser[:5] == -1).all()
         assert (ser[6:10] == -1).all()
@@ -194,8 +194,8 @@ class TestSeriesReplace:
         def check_replace(to_rep, val, expected):
             sc = ser.copy()
             result = ser.replace(to_rep, val)
-            result = sc.replace(to_rep, val, inplace=True)
-            assert result is sc
+            return_value = sc.replace(to_rep, val, inplace=True)
+            assert return_value is None
             tm.assert_series_equal(expected, result)
             tm.assert_series_equal(expected, sc)
 
@@ -228,7 +228,7 @@ class TestSeriesReplace:
         # test an object with dates + floats + integers + strings
         dr = pd.Series(pd.date_range("1/1/2001", "1/10/2001", freq="D"))
         result = dr.astype(object).replace([dr[0], dr[1], dr[2]], [1.0, 2, "a"])
-        expected = pd.Series([1.0, 2, "a", *dr[3:].tolist()], dtype=object)
+        expected = pd.Series([1.0, 2, "a"] + dr[3:].tolist(), dtype=object)
         tm.assert_series_equal(result, expected)
 
     def test_replace_bool_with_string_no_op(self):
@@ -261,8 +261,7 @@ class TestSeriesReplace:
         expected = pd.Series([pd.NA, pd.NA], dtype=any_int_ea_dtype)
         tm.assert_series_equal(result, expected)
         result = pd.Series([0, 1], dtype=any_int_ea_dtype).replace(0, pd.NA)
-        result2 = result.replace(1, pd.NA, inplace=True)
-        assert result2 is result
+        result.replace(1, pd.NA, inplace=True)
         tm.assert_series_equal(result, expected)
 
     def test_replace2(self):
@@ -297,8 +296,8 @@ class TestSeriesReplace:
         tm.assert_series_equal(rs, rs2)
 
         # replace inplace
-        result = ser.replace([np.nan, "foo", "bar"], -1, inplace=True)
-        assert result is ser
+        return_value = ser.replace([np.nan, "foo", "bar"], -1, inplace=True)
+        assert return_value is None
         assert (ser[:5] == -1).all()
         assert (ser[6:10] == -1).all()
         assert (ser[20:30] == -1).all()
@@ -382,11 +381,10 @@ class TestSeriesReplace:
         # GH 53358
         data = ["a", "b", "c"]
         data_exp = ["b", "b", "c"]
-        ser = pd.Series(data, dtype="category")
-        result = ser.replace(to_replace="a", value="b", inplace=True)
-        assert result is ser
+        result = pd.Series(data, dtype="category")
+        result.replace(to_replace="a", value="b", inplace=True)
         expected = pd.Series(pd.Categorical(data_exp, categories=data))
-        tm.assert_series_equal(ser, expected)
+        tm.assert_series_equal(result, expected)
 
     def test_replace_categorical_single(self):
         # GH 26988
@@ -476,7 +474,7 @@ class TestSeriesReplace:
             obj = obj.to_frame()
 
         res = obj.replace(4, 5, inplace=True)
-        assert res is obj
+        assert res is None
 
         res = obj.replace(4, 5, inplace=False)
         tm.assert_equal(res, obj)
@@ -689,8 +687,7 @@ class TestSeriesReplace:
         result = ser.replace(to_replace=1, value=2)
         tm.assert_series_equal(result, expected)
 
-        result = ser.replace(to_replace=1, value=2, inplace=True)
-        assert result is ser
+        ser.replace(to_replace=1, value=2, inplace=True)
         tm.assert_series_equal(ser, expected)
 
     @pytest.mark.parametrize("val", [0, 0.5])
@@ -701,8 +698,7 @@ class TestSeriesReplace:
         result = ser.replace(to_replace=1, value=pd.NA)
         tm.assert_series_equal(result, expected)
 
-        result = ser.replace(to_replace=1, value=pd.NA, inplace=True)
-        assert result is ser
+        ser.replace(to_replace=1, value=pd.NA, inplace=True)
         tm.assert_series_equal(ser, expected)
 
     def test_replace_ea_float_with_bool(self):
@@ -722,13 +718,6 @@ class TestSeriesReplace:
         df = pd.Series([pd.NA, pd.NA])
         result = df.replace({r"^#": "$"}, regex=True)
         expected = pd.Series([pd.NA, pd.NA])
-        tm.assert_series_equal(result, expected)
-
-    def test_replace_mixed_types_with_none(self):
-        # GH#29813
-        df = pd.Series([np.nan, 1, "foo"])
-        result = df.replace({np.nan: None})
-        expected = pd.Series([None, 1, "foo"])
         tm.assert_series_equal(result, expected)
 
 

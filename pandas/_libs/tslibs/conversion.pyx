@@ -276,7 +276,7 @@ cdef (int64_t, int) precision_from_unit(
 
 cdef int64_t get_datetime64_nanos(object val, NPY_DATETIMEUNIT reso) except? -1:
     """
-    Extract the value and unit from an np.datetime64 object, then convert the
+    Extract the value and unit from a np.datetime64 object, then convert the
     value to nanoseconds if necessary.
     """
     cdef:
@@ -386,7 +386,7 @@ cdef _TSObject convert_to_tsobject(object ts, tzinfo tz, str unit,
                 obj.value = tz_localize_to_utc_single(
                     obj.value, tz, ambiguous="raise", nonexistent=None, creso=reso
                 )
-    elif is_integer_object(ts) or (is_float_object(ts) and ts.is_integer()):
+    elif is_integer_object(ts):
         try:
             ts = <int64_t>ts
         except OverflowError:

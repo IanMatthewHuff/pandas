@@ -111,15 +111,15 @@ class DecimalArray(OpsMixin, ExtensionScalarOpsMixin, ExtensionArray):
     def _from_factorized(cls, values, original):
         return cls(values)
 
-    # test to ensure that the base class _cast_pointwise_result works as expected
-    # def _cast_pointwise_result(self, values):
-    #     try:
-    #         # If this were ever made a non-test EA, special-casing could
-    #         #  be avoided by handling Decimal in maybe_convert_objects
-    #         res = type(self)._from_sequence(values, dtype=self.dtype)
-    #     except (ValueError, TypeError):
-    #         return values
-    #     return res
+    def _cast_pointwise_result(self, values):
+        result = super()._cast_pointwise_result(values)
+        try:
+            # If this were ever made a non-test EA, special-casing could
+            #  be avoided by handling Decimal in maybe_convert_objects
+            res = type(self)._from_sequence(result, dtype=self.dtype)
+        except (ValueError, TypeError):
+            return result
+        return res
 
     _HANDLED_TYPES = (decimal.Decimal, numbers.Number, np.ndarray)
 
@@ -136,7 +136,9 @@ class DecimalArray(OpsMixin, ExtensionScalarOpsMixin, ExtensionArray):
         return result
 
     def __array_ufunc__(self, ufunc: np.ufunc, method: str, *inputs, **kwargs):
-        if not all(isinstance(t, (*self._HANDLED_TYPES, DecimalArray)) for t in inputs):
+        if not all(
+            isinstance(t, self._HANDLED_TYPES + (DecimalArray,)) for t in inputs
+        ):
             return NotImplemented
 
         result = arraylike.maybe_dispatch_ufunc_to_dunder_op(
@@ -178,7 +180,7 @@ class DecimalArray(OpsMixin, ExtensionScalarOpsMixin, ExtensionArray):
         else:
             # array, slice.
             item = pd.api.indexers.check_array_indexer(self, item)
-            result = type(self)(self._data[item], context=self.dtype.context)
+            result = type(self)(self._data[item])
             if getitem_returns_view(self, item):
                 result._readonly = self._readonly
             return result
@@ -293,7 +295,7 @@ class DecimalArray(OpsMixin, ExtensionScalarOpsMixin, ExtensionArray):
 
         # If the operator is not defined for the underlying objects,
         # a TypeError should be raised
-        res = [op(a, b) for (a, b) in zip(lvalues, rvalues, strict=True)]
+        res = [op(a, b) for (a, b) in zip(lvalues, rvalues)]
 
         return np.asarray(res, dtype=bool)
 

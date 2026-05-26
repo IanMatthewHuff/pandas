@@ -263,12 +263,13 @@ def _isna_string_dtype(values: np.ndarray) -> npt.NDArray[np.bool_]:
 
     if dtype.kind in ("S", "U"):
         result = np.zeros(values.shape, dtype=bool)
-    elif values.ndim in {1, 2}:
-        result = libmissing.isnaobj(values)
     else:
-        # 0-D, reached via e.g. mask_missing
-        result = libmissing.isnaobj(values.ravel())
-        result = result.reshape(values.shape)
+        if values.ndim in {1, 2}:
+            result = libmissing.isnaobj(values)
+        else:
+            # 0-D, reached via e.g. mask_missing
+            result = libmissing.isnaobj(values.ravel())
+            result = result.reshape(values.shape)
 
     return result
 
@@ -592,7 +593,7 @@ def construct_1d_array_from_inferred_fill_value(
 
 def maybe_fill(arr: np.ndarray) -> np.ndarray:
     """
-    Fill numpy.ndarray with NaN, unless we have an integer or boolean dtype.
+    Fill numpy.ndarray with NaN, unless we have a integer or boolean dtype.
     """
     if arr.dtype.kind not in "iub":
         arr.fill(np.nan)

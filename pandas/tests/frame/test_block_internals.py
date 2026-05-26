@@ -178,7 +178,7 @@ class TestDataFrameBlockInternals:
                 np.dtype("datetime64[us]"),
                 np.dtype("timedelta64[us]"),
             ],
-            index=[*list("ABCD"), "foo", "datetime", "timedelta"],
+            index=list("ABCD") + ["foo", "datetime", "timedelta"],
         )
         tm.assert_series_equal(result, expected)
 
@@ -239,20 +239,20 @@ class TestDataFrameBlockInternals:
         with pytest.raises(ValueError, match=msg):
             f("M8[ns]")
 
-    def test_pickle_float_string_frame(self, float_string_frame, tmp_path):
-        unpickled = tm.round_trip_pickle(float_string_frame, tmp_path)
+    def test_pickle_float_string_frame(self, float_string_frame):
+        unpickled = tm.round_trip_pickle(float_string_frame)
         tm.assert_frame_equal(float_string_frame, unpickled)
 
         # buglet
         float_string_frame._mgr.ndim
 
-    def test_pickle_empty(self, tmp_path):
+    def test_pickle_empty(self):
         empty_frame = DataFrame()
-        unpickled = tm.round_trip_pickle(empty_frame, tmp_path)
+        unpickled = tm.round_trip_pickle(empty_frame)
         repr(unpickled)
 
-    def test_pickle_empty_tz_frame(self, timezone_frame, tmp_path):
-        unpickled = tm.round_trip_pickle(timezone_frame, tmp_path)
+    def test_pickle_empty_tz_frame(self, timezone_frame):
+        unpickled = tm.round_trip_pickle(timezone_frame)
         tm.assert_frame_equal(timezone_frame, unpickled)
 
     def test_consolidate_datetime64(self):
@@ -378,7 +378,7 @@ def test_update_inplace_sets_valid_block_values():
     df = DataFrame({"a": Series([1, 2, None], dtype="category")})
 
     # inplace update of a single column
-    with tm.raises_chained_assignment_error():
+    with tm.raises_chained_assignment_error(inplace_method=True):
         df["a"].fillna(1, inplace=True)
 
     # check we haven't put a Series into any block.values

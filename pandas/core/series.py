@@ -33,11 +33,11 @@ from pandas._libs import (
     properties,
     reshape,
 )
+from pandas._libs.internals import SetitemMixin
 from pandas._libs.lib import is_range_indexer
-from pandas.compat import CHAINED_WARNING_DISABLED
 from pandas.compat._constants import (
+    CHAINED_WARNING_DISABLED_INPLACE_METHOD,
     REF_COUNT,
-    REF_COUNT_METHOD,
 )
 from pandas.compat._optional import import_optional_dependency
 from pandas.compat.numpy import function as nv
@@ -48,7 +48,6 @@ from pandas.errors import (
 )
 from pandas.errors.cow import (
     _chained_assignment_method_msg,
-    _chained_assignment_msg,
 )
 from pandas.util._decorators import (
     Appender,
@@ -73,7 +72,6 @@ from pandas.core.dtypes.cast import (
     find_common_type,
     infer_dtype_from,
     maybe_box_native,
-    maybe_unbox_numpy_scalar,
 )
 from pandas.core.dtypes.common import (
     is_dict_like,
@@ -170,8 +168,6 @@ if TYPE_CHECKING:
         AnyAll,
         AnyArrayLike,
         ArrayLike,
-        ArrowArrayExportable,
-        ArrowStreamExportable,
         Axis,
         AxisInt,
         CorrelationMethod,
@@ -235,7 +231,7 @@ axis : int or str, optional
 # class "NDFrame")
 # definition in base class "NDFrame"
 @set_module("pandas")
-class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
+class Series(SetitemMixin, base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
     """
     One-dimensional ndarray with axis labels (including time series).
 
@@ -266,14 +262,8 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         See the :ref:`user guide <basics.dtypes>` for more usages.
     name : Hashable, default None
         The name to give to the Series.
-    copy : bool, default None
-        Whether to copy input data, only relevant for array, Series, and Index
-        inputs (for other input, e.g. a list, a new array is created anyway).
-        Defaults to True for array input and False for Index/Series.
-        Even when False for Index/Series, a shallow copy of the data is made.
-        Set to False to avoid copying array input at your own risk (if you
-        know the input data won't be modified elsewhere).
-        Set to True to force copying Series/Index input up front.
+    copy : bool, default False
+        Copy input data. Only affects Series or 1d ndarray input. See examples.
 
     See Also
     --------
@@ -367,6 +357,11 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
     )
     _mgr: SingleBlockManager
 
+    # override those to avoid inheriting from SetitemMixin (cython generates
+    # them by default)
+    __reduce__ = object.__reduce__
+    __setstate__ = NDFrame.__setstate__
+
     # ----------------------------------------------------------------------
     # Constructors
 
@@ -404,7 +399,6 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
             if copy is not False:
                 if dtype is None or astype_is_view(data.dtype, pandas_dtype(dtype)):
                     data = data.copy()
-                    copy = False
         if copy is None:
             copy = False
 
@@ -419,7 +413,6 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
                     Pandas4Warning,
                     stacklevel=2,
                 )
-                allow_mgr = True
 
         name = ibase.maybe_extract_name(name, data, type(self))
 
@@ -445,8 +438,9 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         if isinstance(data, Index):
             if dtype is not None:
                 data = data.astype(dtype)
-            if not copy:
-                refs = data._references
+
+            refs = data._references
+            copy = False
 
         elif isinstance(data, np.ndarray):
             if len(data.dtype):
@@ -462,9 +456,8 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
                 data = data._mgr.copy(deep=False)
             else:
                 data = data.reindex(index)
+                copy = False
                 data = data._mgr
-                if data._has_no_reference(0):
-                    copy = False
         elif isinstance(data, Mapping):
             data, index = self._init_dict(data, index, dtype)
             dtype = None
@@ -509,10 +502,8 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         # create/copy the manager
         if isinstance(data, SingleBlockManager):
             if dtype is not None:
-                if not astype_is_view(data.dtype, pandas_dtype(dtype)):
-                    copy = False
                 data = data.astype(dtype=dtype)
-            if copy:
+            elif copy:
                 data = data.copy(deep=True)
         else:
             data = sanitize_array(data, index, dtype, copy)
@@ -784,9 +775,9 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         Timezone aware datetime data is converted to UTC:
 
         >>> pd.Series(pd.date_range("20130101", periods=3, tz="US/Eastern")).values
-        array(['2013-01-01T05:00:00.000000',
-               '2013-01-02T05:00:00.000000',
-               '2013-01-03T05:00:00.000000'], dtype='datetime64[us]')
+        array(['2013-01-01T05:00:00.000000000',
+               '2013-01-02T05:00:00.000000000',
+               '2013-01-03T05:00:00.000000000'], dtype='datetime64[ns]')
         """
         return self._mgr.external_values()
 
@@ -832,9 +823,8 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
     @property
     def array(self) -> ExtensionArray:
         arr = self._mgr.array_values()
-        # TODO decide on read-only https://github.com/pandas-dev/pandas/issues/63099
-        # arr = arr.view()
-        # arr._readonly = True
+        arr = arr.view()
+        arr._readonly = True
         return arr
 
     def __len__(self) -> int:
@@ -967,7 +957,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         if is_iterator(key):
             key = list(key)
 
-        if is_hashable(key, allow_slice=False):
+        if is_hashable(key) and not isinstance(key, slice):
             # Otherwise index.get_value will raise InvalidIndexError
             try:
                 # For labels that don't resolve as scalars like tuples and frozensets
@@ -1071,15 +1061,8 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         else:
             return self.iloc[loc]
 
-    def __setitem__(self, key, value) -> None:
-        if not CHAINED_WARNING_DISABLED:
-            if sys.getrefcount(self) <= REF_COUNT and not com.is_local_in_caller_frame(
-                self
-            ):
-                warnings.warn(
-                    _chained_assignment_msg, ChainedAssignmentError, stacklevel=2
-                )
-
+    # def __setitem__() is implemented in SetitemMixin and dispatches to this method
+    def _setitem(self, key, value) -> None:
         check_dict_or_set_indexers(key)
         key = com.apply_if_callable(key, self)
 
@@ -1234,7 +1217,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         0    a
         1    b
         2    c
-        dtype: str
+        dtype: object
         >>> s.repeat(2)
         0    a
         0    a
@@ -1242,7 +1225,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         1    b
         2    c
         2    c
-        dtype: str
+        dtype: object
         >>> s.repeat([1, 2, 3])
         0    a
         1    b
@@ -1250,7 +1233,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         2    c
         2    c
         2    c
-        dtype: str
+        dtype: object
         """
         nv.validate_repeat((), {"axis": axis})
         new_index = self.index.repeat(repeats)
@@ -1571,11 +1554,12 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
 
         if buf is None:
             return result
-        elif hasattr(buf, "write"):
-            buf.write(result)
         else:
-            with open(buf, "w", encoding="utf-8") as f:
-                f.write(result)
+            if hasattr(buf, "write"):
+                buf.write(result)
+            else:
+                with open(buf, "w", encoding="utf-8") as f:
+                    f.write(result)
         return None
 
     @overload
@@ -1849,68 +1833,6 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         df = self._constructor_expanddim_from_mgr(mgr, axes=mgr.axes)
         return df.__finalize__(self, method="to_frame")
 
-    @classmethod
-    def from_arrow(cls, data: ArrowArrayExportable | ArrowStreamExportable) -> Series:
-        """
-        Construct a Series from an array-like Arrow object.
-
-        This function accepts any Arrow-compatible array-like object implementing
-        the `Arrow PyCapsule Protocol`_ (i.e. having an ``__arrow_c_array__``
-        or ``__arrow_c_stream__`` method).
-
-        This function currently relies on ``pyarrow`` to convert the object
-        in Arrow format to pandas.
-
-        .. _Arrow PyCapsule Protocol: https://arrow.apache.org/docs/format/CDataInterface/PyCapsuleInterface.html
-
-        .. versionadded:: 3.0
-
-        Parameters
-        ----------
-        data : pyarrow.Array or Arrow-compatible object
-            Any array-like object implementing the Arrow PyCapsule Protocol
-            (i.e. has an ``__arrow_c_array__`` or ``__arrow_c_stream__``
-            method).
-
-        Returns
-        -------
-        Series
-
-        See Also
-        --------
-        DataFrame.from_arrow : Construct a DataFrame from an Arrow object.
-
-        Examples
-        --------
-        >>> import pyarrow as pa
-        >>> arrow_array = pa.array([1, 2, 3])
-        >>> pd.Series.from_arrow(arrow_array)
-        0    1
-        1    2
-        2    3
-        dtype: int64
-        """
-        pa = import_optional_dependency("pyarrow", min_version="14.0.0")
-        if not isinstance(data, (pa.Array, pa.ChunkedArray)):
-            if not (
-                hasattr(data, "__arrow_c_array__")
-                or hasattr(data, "__arrow_c_stream__")
-            ):
-                # explicitly test this, because otherwise we would accept variour other
-                # input types through the pa.chunked_array(..) call
-                raise TypeError(
-                    "Expected an Arrow-compatible array-like object (i.e. having an "
-                    "'_arrow_c_array__' or '__arrow_c_stream__' method), got "
-                    f"'{type(data).__name__}' instead."
-                )
-            # using chunked_array() as it works for both arrays and streams
-            pa_array = pa.chunked_array(data)
-        else:
-            pa_array = data
-
-        ser = pa_array.to_pandas()
-        return ser
-
     def _set_name(self, name, inplace: bool = False) -> Series:
         """
         Set the Series name.
@@ -2092,7 +2014,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         >>> s.count()
         2
         """
-        return maybe_unbox_numpy_scalar(notna(self._values).sum().astype("int64"))
+        return notna(self._values).sum().astype("int64")
 
     def mode(self, dropna: bool = True) -> Series:
         """
@@ -2304,7 +2226,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         3    beetle
         4     llama
         5     hippo
-        Name: animal, dtype: str
+        Name: animal, dtype: object
 
         With the 'keep' parameter, the selection behavior of duplicated values
         can be changed. The value 'first' keeps the first occurrence for each
@@ -2315,7 +2237,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         1       cow
         3    beetle
         5     hippo
-        Name: animal, dtype: str
+        Name: animal, dtype: object
 
         The value 'last' for parameter 'keep' keeps the last occurrence for
         each set of duplicated entries.
@@ -2325,7 +2247,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         3    beetle
         4     llama
         5     hippo
-        Name: animal, dtype: str
+        Name: animal, dtype: object
 
         The value ``False`` for parameter 'keep' discards all sets of
         duplicated entries.
@@ -2334,7 +2256,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         1       cow
         3    beetle
         5     hippo
-        Name: animal, dtype: str
+        Name: animal, dtype: object
         """
         inplace = validate_bool_kwarg(inplace, "inplace")
         result = super().drop_duplicates(keep=keep)
@@ -2590,18 +2512,9 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         4    3.0
         dtype: float64
         """
-
         nv.validate_round(args, kwargs)
-
-        if len(self) == 0:
-            return self.copy()
-
-        if is_object_dtype(self.dtype):
-            values = self._values
-            result = lib.map_infer(values, lambda x: round(x, decimals), convert=False)
-            return self._constructor(result, index=self.index, copy=False).__finalize__(
-                self, method="round"
-            )
+        if self.dtype == "object":
+            raise TypeError("Expected numeric dtype, got object instead.")
         new_mgr = self._mgr.round(decimals=decimals)
         return self._constructor_from_mgr(new_mgr, axes=new_mgr.axes).__finalize__(
             self, method="round"
@@ -2688,7 +2601,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
             return self._constructor(result, index=idx, name=self.name)
         else:
             # scalar
-            return maybe_unbox_numpy_scalar(result.iloc[0])
+            return result.iloc[0]
 
     def corr(
         self,
@@ -2775,11 +2688,9 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         other_values = other.to_numpy(dtype=float, na_value=np.nan, copy=False)
 
         if method in ["pearson", "spearman", "kendall"] or callable(method):
-            result = nanops.nancorr(
+            return nanops.nancorr(
                 this_values, other_values, method=method, min_periods=min_periods
             )
-            result = maybe_unbox_numpy_scalar(result)
-            return result
 
         raise ValueError(
             "method must be either 'pearson', "
@@ -2831,11 +2742,9 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
             return np.nan
         this_values = this.to_numpy(dtype=float, na_value=np.nan, copy=False)
         other_values = other.to_numpy(dtype=float, na_value=np.nan, copy=False)
-        result = nanops.nancov(
+        return nanops.nancov(
             this_values, other_values, min_periods=min_periods, ddof=ddof
         )
-        result = maybe_unbox_numpy_scalar(result)
-        return result
 
     @doc(
         klass="Series",
@@ -2926,9 +2835,9 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
             if not (is_float(periods) and periods.is_integer()):
                 raise ValueError("periods must be an integer")
         result = algorithms.diff(self._values, periods)
-        return self._constructor(
-            result, index=self.index.view(), copy=False
-        ).__finalize__(self, method="diff")
+        return self._constructor(result, index=self.index, copy=False).__finalize__(
+            self, method="diff"
+        )
 
     def autocorr(self, lag: int = 1) -> float:
         """
@@ -3043,17 +2952,16 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
                 )
 
         if isinstance(other, ABCDataFrame):
-            common_type = find_common_type([self.dtypes, *list(other.dtypes)])
+            common_type = find_common_type([self.dtypes] + list(other.dtypes))
             return self._constructor(
                 np.dot(lvals, rvals), index=other.columns, copy=False, dtype=common_type
             ).__finalize__(self, method="dot")
         elif isinstance(other, Series):
-            result = np.dot(lvals, rvals)
+            return np.dot(lvals, rvals)
         elif isinstance(rvals, np.ndarray):
-            result = np.dot(lvals, rvals)
+            return np.dot(lvals, rvals)
         else:  # pragma: no cover
             raise TypeError(f"unsupported type: {type(other)}")
-        return maybe_unbox_numpy_scalar(result)
 
     def __matmul__(self, other):
         """
@@ -3157,7 +3065,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
            other    a
         3  self     d
            other    b
-        dtype: str
+        dtype: object
 
         Keep all original rows
 
@@ -3403,7 +3311,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         0    d
         1    b
         2    e
-        dtype: str
+        dtype: object
 
         >>> s = pd.Series([1, 2, 3])
         >>> s.update(pd.Series([4, 5, 6, 7, 8]))
@@ -3443,10 +3351,8 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         2    3
         dtype: int64
         """
-        if not CHAINED_WARNING_DISABLED:
-            if sys.getrefcount(
-                self
-            ) <= REF_COUNT_METHOD and not com.is_local_in_caller_frame(self):
+        if not CHAINED_WARNING_DISABLED_INPLACE_METHOD:
+            if sys.getrefcount(self) <= REF_COUNT:
                 warnings.warn(
                     _chained_assignment_method_msg,
                     ChainedAssignmentError,
@@ -3604,7 +3510,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         2    d
         3    a
         4    c
-        dtype: str
+        dtype: object
 
         >>> s.sort_values()
         3    a
@@ -3612,7 +3518,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         4    c
         2    d
         0    z
-        dtype: str
+        dtype: object
 
         Sort using a key function. Your `key` function will be
         given the ``Series`` of values and should return an array-like.
@@ -3624,14 +3530,14 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         0    a
         2    c
         4    e
-        dtype: str
+        dtype: object
         >>> s.sort_values(key=lambda x: x.str.lower())
         0    a
         1    B
         2    c
         3    D
         4    e
-        dtype: str
+        dtype: object
 
         NumPy ufuncs work well here. For example, we can
         sort by the ``sin`` of the value
@@ -3811,7 +3717,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         2    b
         3    a
         4    d
-        dtype: str
+        dtype: object
 
         Sort Descending
 
@@ -3820,7 +3726,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         3    a
         2    b
         1    c
-        dtype: str
+        dtype: object
 
         By default NaNs are put at the end, but use `na_position` to place
         them at the beginning
@@ -3831,7 +3737,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
          1.0    c
          2.0    b
          3.0    a
-        dtype: str
+        dtype: object
 
         Specify index level to sort
 
@@ -4167,18 +4073,20 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         ----------
         i, j : int or str
             Levels of the indices to be swapped. Can pass level name as string.
-        copy : bool, default False
-            This keyword is now ignored; changing its value will have no
-            impact on the method.
+        copy : bool, default True
+                    Whether to copy underlying data.
 
-            .. deprecated:: 3.0.0
+                    .. note::
+                        The `copy` keyword will change behavior in pandas 3.0.
+                        `Copy-on-Write
+                        <https://pandas.pydata.org/docs/dev/user_guide/copy_on_write.html>`__
+                        will be enabled by default, which means that all methods with a
+                        `copy` keyword will use a lazy copy mechanism to defer the copy
+                        and ignore the `copy` keyword. The `copy` keyword will be
+                        removed in a future version of pandas.
 
-                This keyword is ignored and will be removed in pandas 4.0. Since
-                pandas 3.0, this method always returns a new object using a lazy
-                copy mechanism that defers copies until necessary
-                (Copy-on-Write). See the `user guide on Copy-on-Write
-                <https://pandas.pydata.org/docs/dev/user_guide/copy_on_write.html>`__
-                for more details.
+                        You can already get the future behavior and improvements through
+                        enabling copy on write ``pd.options.mode.copy_on_write = True``
 
         Returns
         -------
@@ -4202,11 +4110,11 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         ...     ],
         ... )
         >>> s
-        Final exam  History    January     A
-                    Geography  February    B
-        Coursework  History    March       A
-                    Geography  April       C
-        dtype: str
+        Final exam  History     January      A
+                    Geography   February     B
+        Coursework  History     March        A
+                    Geography   April        C
+        dtype: object
 
         In the following example, we will swap the levels of the indices.
         Here, we will swap the levels column-wise, but levels can be swapped row-wise
@@ -4215,11 +4123,11 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         last indices.
 
         >>> s.swaplevel()
-        Final exam  January   History       A
-                    February  Geography     B
-        Coursework  March     History       A
-                    April     Geography     C
-        dtype: str
+        Final exam  January     History         A
+                    February    Geography       B
+        Coursework  March       History         A
+                    April       Geography       C
+        dtype: object
 
         By supplying one argument, we can choose which index to swap the last
         index with. We can for example swap the first index with the last one as
@@ -4230,7 +4138,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         February    Geography   Final exam      B
         March       History     Coursework      A
         April       Geography   Coursework      C
-        dtype: str
+        dtype: object
 
         We can also define explicitly which indices we want to swap by supplying values
         for both i and j. Here, we for example swap the first and second indices.
@@ -4240,7 +4148,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         Geography   Final exam  February        B
         History     Coursework  March           A
         Geography   Coursework  April           C
-        dtype: str
+        dtype: object
         """
         self._check_copy_deprecation(copy)
         assert isinstance(self.index, MultiIndex)
@@ -4329,7 +4237,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         This routine will explode list-likes including lists, tuples, sets,
         Series, and np.ndarray. The result dtype of the subset rows will
         be object. Scalars will be returned unchanged, and empty list-likes will
-        result in an np.nan for that row. In addition, the ordering of elements in
+        result in a np.nan for that row. In addition, the ordering of elements in
         the output will be non-deterministic when exploding sets.
 
         Reference :ref:`the user guide <reshaping.explode>` for more examples.
@@ -4504,7 +4412,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         1      dog
         2      NaN
         3   rabbit
-        dtype: str
+        dtype: object
 
         ``map`` accepts a ``dict`` or a ``Series``. Values that are not found
         in the ``dict`` are converted to ``NaN``, unless the dict has a default
@@ -4515,7 +4423,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         1    puppy
         2      NaN
         3      NaN
-        dtype: str
+        dtype: object
 
         It also accepts a function:
 
@@ -4524,7 +4432,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         1       I am a dog
         2       I am a nan
         3    I am a rabbit
-        dtype: str
+        dtype: object
 
         To avoid applying the function to missing values (and keep them as
         ``NaN``) ``na_action='ignore'`` can be used:
@@ -4534,7 +4442,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         1     I am a dog
         2            NaN
         3  I am a rabbit
-        dtype: str
+        dtype: object
 
         For categorical data, the function is only applied to the categories:
 
@@ -4787,7 +4695,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
 
         Examples
         --------
-        >>> df = pd.DataFrame({"A": range(3), "B": range(1, 4)})
+        >>> df = pd.DataFrame({{"A": range(3), "B": range(1, 4)}})
         >>> df
         A  B
         0  0  1
@@ -4818,17 +4726,19 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
 
         >>> df = pd.DataFrame(
         ...     {
-        ...         "Date": [
-        ...             "2015-05-08",
-        ...             "2015-05-07",
-        ...             "2015-05-06",
-        ...             "2015-05-05",
-        ...             "2015-05-08",
-        ...             "2015-05-07",
-        ...             "2015-05-06",
-        ...             "2015-05-05",
-        ...         ],
-        ...         "Data": [5, 8, 6, 1, 50, 100, 60, 120],
+        ...         {
+        ...             "Date": [
+        ...                 "2015-05-08",
+        ...                 "2015-05-07",
+        ...                 "2015-05-06",
+        ...                 "2015-05-05",
+        ...                 "2015-05-08",
+        ...                 "2015-05-07",
+        ...                 "2015-05-06",
+        ...                 "2015-05-05",
+        ...             ],
+        ...             "Data": [5, 8, 6, 1, 50, 100, 60, 120],
+        ...         }
         ...     }
         ... )
         >>> df
@@ -4854,8 +4764,10 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
 
         >>> df = pd.DataFrame(
         ...     {
-        ...         "c": [1, 1, 1, 2, 2, 2, 2],
-        ...         "type": ["m", "n", "o", "m", "m", "n", "n"],
+        ...         {
+        ...             "c": [1, 1, 1, 2, 2, 2, 2],
+        ...             "type": ["m", "n", "o", "m", "m", "n", "n"],
+        ...         }
         ...     }
         ... )
         >>> df
@@ -5089,18 +5001,21 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         axis : {0 or 'index'}
             Unused. Parameter needed for compatibility with DataFrame.
         copy : bool, default False
-            This keyword is now ignored; changing its value will have no
-            impact on the method.
+            Also copy underlying data.
+
+            .. note::
+                The `copy` keyword will change behavior in pandas 3.0.
+                `Copy-on-Write
+                <https://pandas.pydata.org/docs/dev/user_guide/copy_on_write.html>`__
+                will be enabled by default, which means that all methods with a
+                `copy` keyword will use a lazy copy mechanism to defer the copy and
+                ignore the `copy` keyword. The `copy` keyword will be removed in a
+                future version of pandas.
+
+                You can already get the future behavior and improvements through
+                enabling copy on write ``pd.options.mode.copy_on_write = True``
 
             .. deprecated:: 3.0.0
-
-                This keyword is ignored and will be removed in pandas 4.0. Since
-                pandas 3.0, this method always returns a new object using a lazy
-                copy mechanism that defers copies until necessary
-                (Copy-on-Write). See the `user guide on Copy-on-Write
-                <https://pandas.pydata.org/docs/dev/user_guide/copy_on_write.html>`__
-                for more details.
-
         inplace : bool, default False
             Whether to return a new Series. If True the value of copy is ignored.
         level : int or level name, default None
@@ -5239,18 +5154,21 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
             * nearest: Use nearest valid observations to fill gap.
 
         copy : bool, default False
-            This keyword is now ignored; changing its value will have no
-            impact on the method.
+            Return a new object, even if the passed indexes are the same.
+
+            .. note::
+                The `copy` keyword will change behavior in pandas 3.0.
+                `Copy-on-Write
+                <https://pandas.pydata.org/docs/dev/user_guide/copy_on_write.html>`__
+                will be enabled by default, which means that all methods with a
+                `copy` keyword will use a lazy copy mechanism to defer the copy and
+                ignore the `copy` keyword. The `copy` keyword will be removed in a
+                future version of pandas.
+
+                You can already get the future behavior and improvements through
+                enabling copy on write ``pd.options.mode.copy_on_write = True``
 
             .. deprecated:: 3.0.0
-
-                This keyword is ignored and will be removed in pandas 4.0. Since
-                pandas 3.0, this method always returns a new object using a lazy
-                copy mechanism that defers copies until necessary
-                (Copy-on-Write). See the `user guide on Copy-on-Write
-                <https://pandas.pydata.org/docs/dev/user_guide/copy_on_write.html>`__
-                for more details.
-
         level : int or name
             Broadcast across a level, matching Index values on the
             passed MultiIndex level.
@@ -5369,7 +5287,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
 
         >>> date_index = pd.date_range("1/1/2010", periods=6, freq="D")
         >>> df2 = pd.DataFrame(
-        ...     {"prices": [100, 101, np.nan, 100, 89, 88]}, index=date_index
+        ...     {{"prices": [100, 101, np.nan, 100, 89, 88]}}, index=date_index
         ... )
         >>> df2
                     prices
@@ -5496,18 +5414,19 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         axis : {0 or 'index'}, default 0
             The axis to rename. For `Series` this parameter is unused and defaults to 0.
         copy : bool, default False
-            This keyword is now ignored; changing its value will have no
-            impact on the method.
+            Also copy underlying data.
 
-            .. deprecated:: 3.0.0
-
-                This keyword is ignored and will be removed in pandas 4.0. Since
-                pandas 3.0, this method always returns a new object using a lazy
-                copy mechanism that defers copies until necessary
-                (Copy-on-Write). See the `user guide on Copy-on-Write
+            .. note::
+                The `copy` keyword will change behavior in pandas 3.0.
+                `Copy-on-Write
                 <https://pandas.pydata.org/docs/dev/user_guide/copy_on_write.html>`__
-                for more details.
+                will be enabled by default, which means that all methods with a
+                `copy` keyword will use a lazy copy mechanism to defer the copy and
+                ignore the `copy` keyword. The `copy` keyword will be removed in a
+                future version of pandas.
 
+                You can already get the future behavior and improvements through
+                enabling copy on write ``pd.options.mode.copy_on_write = True``
         inplace : bool, default False
             Modifies the object directly, instead of creating a new Series
             or DataFrame.
@@ -5531,13 +5450,13 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         0       dog
         1       cat
         2    monkey
-        dtype: str
+        dtype: object
         >>> s.rename_axis("animal")
         animal
         0    dog
         1    cat
         2    monkey
-        dtype: str
+        dtype: object
         """
         return super().rename_axis(
             mapper=mapper,
@@ -5723,7 +5642,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         2    3
         dtype: int64
         """
-        return maybe_unbox_numpy_scalar(super().pop(item=item))
+        return super().pop(item=item)
 
     def info(
         self,
@@ -5793,17 +5712,17 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         Series name: None
         Non-Null Count  Dtype
         --------------  -----
-        5 non-null      str
-        dtypes: str(1)
-        memory usage: 106.0 bytes
+        5 non-null      object
+        dtypes: object(1)
+        memory usage: 80.0+ bytes
 
         Prints a summary excluding information about its values:
 
         >>> s.info(verbose=False)
         <class 'pandas.Series'>
         Index: 5 entries, 1 to 5
-        dtypes: str(1)
-        memory usage: 106.0 bytes
+        dtypes: object(1)
+        memory usage: 80.0+ bytes
 
         Pipe output of Series.info to buffer instead of sys.stdout, get
         buffer content and writes to a text file:
@@ -5827,9 +5746,9 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         Series name: None
         Non-Null Count    Dtype
         --------------    -----
-        1000000 non-null  str
-        dtypes: str(1)
-        memory usage: 8.6 MB
+        1000000 non-null  object
+        dtypes: object(1)
+        memory usage: 7.6+ MB
 
         >>> s.info(memory_usage="deep")
         <class 'pandas.Series'>
@@ -5837,9 +5756,9 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         Series name: None
         Non-Null Count    Dtype
         --------------    -----
-        1000000 non-null  str
-        dtypes: str(1)
-        memory usage: 8.6 MB
+        1000000 non-null  object
+        dtypes: object(1)
+        memory usage: 55.3 MB
         """
         return SeriesInfo(self, memory_usage).render(
             buf=buf,
@@ -5879,7 +5798,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         --------
         >>> s = pd.Series(range(3))
         >>> s.memory_usage()
-        156
+        152
 
         Not including the index gives the size of the rest of the data, which
         is necessarily smaller:
@@ -5891,13 +5810,11 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
 
         >>> s = pd.Series(["a", "b"])
         >>> s.values
-        <ArrowStringArray>
-        ['a', 'b']
-        Length: 2, dtype: str
+        array(['a', 'b'], dtype=object)
         >>> s.memory_usage()
-        150
+        144
         >>> s.memory_usage(deep=True)
-        150
+        244
         """
         v = self._memory_usage(deep=deep)
         if index:
@@ -6449,10 +6366,11 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
 
         if self._can_hold_na:
             result = remove_na_arraylike(self)
-        elif not inplace:
-            result = self.copy(deep=False)
         else:
-            result = self
+            if not inplace:
+                result = self.copy(deep=False)
+            else:
+                result = self
 
         if ignore_index:
             result.index = default_index(len(result))
@@ -6484,17 +6402,21 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
             Convention for converting period to timestamp; start of period
             vs. end.
         copy : bool, default False
-            This keyword is now ignored; changing its value will have no
-            impact on the method.
+            Whether or not to return a copy.
+
+            .. note::
+                The `copy` keyword will change behavior in pandas 3.0.
+                `Copy-on-Write
+                <https://pandas.pydata.org/docs/dev/user_guide/copy_on_write.html>`__
+                will be enabled by default, which means that all methods with a
+                `copy` keyword will use a lazy copy mechanism to defer the copy and
+                ignore the `copy` keyword. The `copy` keyword will be removed in a
+                future version of pandas.
+
+                You can already get the future behavior and improvements through
+                enabling copy on write ``pd.options.mode.copy_on_write = True``
 
             .. deprecated:: 3.0.0
-
-                This keyword is ignored and will be removed in pandas 4.0. Since
-                pandas 3.0, this method always returns a new object using a lazy
-                copy mechanism that defers copies until necessary
-                (Copy-on-Write). See the `user guide on Copy-on-Write
-                <https://pandas.pydata.org/docs/dev/user_guide/copy_on_write.html>`__
-                for more details.
 
         Returns
         -------
@@ -6557,17 +6479,21 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
         freq : str, default None
             Frequency associated with the PeriodIndex.
         copy : bool, default False
-            This keyword is now ignored; changing its value will have no
-            impact on the method.
+            Whether or not to return a copy.
+
+            .. note::
+                The `copy` keyword will change behavior in pandas 3.0.
+                `Copy-on-Write
+                <https://pandas.pydata.org/docs/dev/user_guide/copy_on_write.html>`__
+                will be enabled by default, which means that all methods with a
+                `copy` keyword will use a lazy copy mechanism to defer the copy and
+                ignore the `copy` keyword. The `copy` keyword will be removed in a
+                future version of pandas.
+
+                You can already get the future behavior and improvements through
+                enabling copy on write ``pd.options.mode.copy_on_write = True``
 
             .. deprecated:: 3.0.0
-
-                This keyword is ignored and will be removed in pandas 4.0. Since
-                pandas 3.0, this method always returns a new object using a lazy
-                copy mechanism that defers copies until necessary
-                (Copy-on-Write). See the `user guide on Copy-on-Write
-                <https://pandas.pydata.org/docs/dev/user_guide/copy_on_write.html>`__
-                for more details.
 
         Returns
         -------
@@ -7426,7 +7352,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
 
         if isinstance(delegate, ExtensionArray):
             # dispatch to ExtensionArray interface
-            result = delegate._reduce(name, skipna=skipna, **kwds)
+            return delegate._reduce(name, skipna=skipna, **kwds)
 
         else:
             # dispatch to numpy arrays
@@ -7440,10 +7366,7 @@ class Series(base.IndexOpsMixin, NDFrame):  # type: ignore[misc]
                     f"Series.{name} does not allow {kwd_name}={numeric_only} "
                     "with non-numeric dtypes."
                 )
-            result = op(delegate, skipna=skipna, **kwds)
-
-        result = maybe_unbox_numpy_scalar(result)
-        return result
+            return op(delegate, skipna=skipna, **kwds)
 
     @Appender(make_doc("any", ndim=1))
     # error: Signature of "any" incompatible with supertype "NDFrame"

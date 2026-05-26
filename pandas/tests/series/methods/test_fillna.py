@@ -611,7 +611,7 @@ class TestSeriesFillNA:
         ser = Series([np.nan, Timedelta("1 days")], index=["A", "B"])
 
         result = ser.fillna(timedelta(1))
-        expected = Series(Timedelta("1 days"), index=["A", "B"], dtype="m8[us]")
+        expected = Series(Timedelta("1 days"), index=["A", "B"])
         tm.assert_series_equal(result, expected)
 
     def test_fillna_period(self):
@@ -667,8 +667,8 @@ class TestSeriesFillNA:
         x = Series([np.nan, 1.0, np.nan, 3.0, np.nan], ["z", "a", "b", "c", "d"])
         y = x.copy()
 
-        result = y.fillna(value=0, inplace=True)
-        assert result is y
+        return_value = y.fillna(value=0, inplace=True)
+        assert return_value is None
 
         expected = x.fillna(value=0)
         tm.assert_series_equal(y, expected)
@@ -872,8 +872,8 @@ class TestFillnaPad:
             [np.nan, 1.0, np.nan, 3.0, np.nan], ["z", "a", "b", "c", "d"], dtype=float
         )
 
-        result = x.ffill(inplace=True)
-        assert result is x
+        return_value = x.ffill(inplace=True)
+        assert return_value is None
 
         expected = Series(
             [np.nan, 1.0, 1.0, 3.0, 3.0], ["z", "a", "b", "c", "d"], dtype=float
@@ -917,8 +917,8 @@ class TestFillnaPad:
 
     def test_fillna_int(self):
         ser = Series(np.random.default_rng(2).integers(-100, 100, 50))
-        result = ser.ffill(inplace=True)
-        assert result is ser
+        return_value = ser.ffill(inplace=True)
+        assert return_value is None
         tm.assert_series_equal(ser.ffill(inplace=False), ser)
 
     def test_datetime64tz_fillna_round_issue(self):

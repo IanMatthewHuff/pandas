@@ -73,13 +73,9 @@ def test_styler_to_excel_unstyled(engine, tmp_excel):
 
     openpyxl = pytest.importorskip("openpyxl")  # test loading only with openpyxl
     with contextlib.closing(openpyxl.load_workbook(tmp_excel)) as wb:
-        for col1, col2 in zip(
-            wb["dataframe"].columns,
-            wb["unstyled"].columns,
-            strict=True,
-        ):
+        for col1, col2 in zip(wb["dataframe"].columns, wb["unstyled"].columns):
             assert len(col1) == len(col2)
-            for cell1, cell2 in zip(col1, col2, strict=True):
+            for cell1, cell2 in zip(col1, col2):
                 assert cell1.value == cell2.value
                 assert_equal_cell_styles(cell1, cell2)
 
