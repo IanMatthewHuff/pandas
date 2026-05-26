@@ -326,14 +326,12 @@ def test_where_inplace():
 
     rs = s.copy()
 
-    result = rs.where(cond, inplace=True)
-    assert result is rs
+    rs.where(cond, inplace=True)
     tm.assert_series_equal(rs.dropna(), s[cond])
     tm.assert_series_equal(rs, s.where(cond))
 
     rs = s.copy()
-    result = rs.where(cond, -s, inplace=True)
-    assert result is rs
+    rs.where(cond, -s, inplace=True)
     tm.assert_series_equal(rs, s.where(cond, -s))
 
 

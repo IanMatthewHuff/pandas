@@ -83,11 +83,9 @@ class TestDatetimeIndex:
 
     def test_astype_tzaware_to_tzaware(self):
         # GH 18951: tz-aware to tz-aware
-        idx = date_range("20170101", periods=4, tz="US/Pacific", unit="ns")
+        idx = date_range("20170101", periods=4, tz="US/Pacific")
         result = idx.astype("datetime64[ns, US/Eastern]")
-        expected = date_range(
-            "20170101 03:00:00", periods=4, tz="US/Eastern", unit="ns"
-        )
+        expected = date_range("20170101 03:00:00", periods=4, tz="US/Eastern")
         tm.assert_index_equal(result, expected)
         assert result.freq == expected.freq
 
@@ -316,7 +314,7 @@ class TestDatetimeIndex:
 class TestAstype:
     @pytest.mark.parametrize("tz", [None, "US/Central"])
     def test_astype_category(self, tz):
-        obj = date_range("2000", periods=2, tz=tz, name="idx", unit="ns")
+        obj = date_range("2000", periods=2, tz=tz, name="idx")
         result = obj.astype("category")
         dti = DatetimeIndex(["2000-01-01", "2000-01-02"], tz=tz).as_unit("ns")
         expected = pd.CategoricalIndex(

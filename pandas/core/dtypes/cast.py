@@ -20,7 +20,6 @@ import numpy as np
 
 from pandas._config import (
     is_nan_na,
-    using_python_scalars,
     using_string_dtype,
 )
 
@@ -101,7 +100,6 @@ if TYPE_CHECKING:
         DtypeObj,
         NumpyIndexT,
         Scalar,
-        TimeUnit,
     )
 
     from pandas import Index
@@ -357,8 +355,9 @@ def maybe_downcast_numeric(
                 # np.allclose may raise TypeError on object-dtype
                 if (new_result == result).all():
                     return new_result
-            elif np.allclose(new_result, result, rtol=0):
-                return new_result
+            else:
+                if np.allclose(new_result, result, rtol=0):
+                    return new_result
 
     elif (
         issubclass(dtype.type, np.floating)
@@ -393,7 +392,7 @@ def maybe_downcast_numeric(
 
 def maybe_upcast_numeric_to_64bit(arr: NumpyIndexT) -> NumpyIndexT:
     """
-    If array is an int/uint/float bit size lower than 64 bit, upcast it to 64 bit.
+    If array is a int/uint/float bit size lower than 64 bit, upcast it to 64 bit.
 
     Parameters
     ----------
@@ -568,7 +567,6 @@ def _maybe_promote(dtype: np.dtype, fill_value=np.nan):
             # different unit, e.g. passed np.timedelta64(24, "h") with dtype=m8[ns]
             # see if we can losslessly cast it to our dtype
             unit = np.datetime_data(dtype)[0]
-            unit = cast("TimeUnit", unit)
             try:
                 td = Timedelta(fill_value).as_unit(unit, round_ok=False)
             except OutOfBoundsTimedelta:
@@ -1393,7 +1391,7 @@ def construct_1d_arraylike_from_scalar(
     value: Scalar, length: int, dtype: DtypeObj | None
 ) -> ArrayLike:
     """
-    create an np.ndarray / pandas type of specified shape and dtype
+    create a np.ndarray / pandas type of specified shape and dtype
     filled with values
 
     Parameters
@@ -1437,22 +1435,6 @@ def construct_1d_arraylike_from_scalar(
         subarr.fill(value)
 
     return subarr
-
-
-def maybe_unbox_numpy_scalar(value):
-    result = value
-    if using_python_scalars() and isinstance(value, np.generic):
-        if isinstance(result, np.longdouble):
-            result = float(result)
-        elif isinstance(result, np.complex256):
-            result = complex(result)
-        elif isinstance(result, np.datetime64):
-            result = Timestamp(result)
-        elif isinstance(result, np.timedelta64):
-            result = Timedelta(result)
-        else:
-            result = value.item()
-    return result
 
 
 def _maybe_box_and_unbox_datetimelike(value: Scalar, dtype: DtypeObj):

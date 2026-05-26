@@ -438,9 +438,10 @@ class TestSeriesDatetimeValues:
         with pytest.raises(AttributeError, match="You cannot add any new attribute"):
             ser.dt.xlabel = "a"
 
+    # error: Unsupported operand types for + ("List[None]" and "List[str]")
     @pytest.mark.parametrize(
         "time_locale",
-        [None, *tm.get_locales()],
+        [None] + tm.get_locales(),  # type: ignore[operator]
     )
     def test_dt_accessor_datetime_name_accessors(self, time_locale):
         # Test Monday -> Sunday and January -> December, in that sequence
@@ -700,8 +701,8 @@ class TestSeriesDatetimeValues:
     def test_dt_accessor_updates_on_inplace(self):
         ser = Series(date_range("2018-01-01", periods=10))
         ser[2] = None
-        result = ser.fillna(pd.Timestamp("2018-01-01"), inplace=True)
-        assert result is ser
+        return_value = ser.fillna(pd.Timestamp("2018-01-01"), inplace=True)
+        assert return_value is None
         result = ser.dt.date
         assert result[0] == result[2]
 

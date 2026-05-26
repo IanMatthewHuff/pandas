@@ -213,22 +213,9 @@ def test_add_2d(any_string_dtype, request):
         s + b
 
 
-def test_add_sequence(any_string_dtype, request, using_infer_string):
+def test_add_sequence(any_string_dtype, request):
     dtype = any_string_dtype
-    if (
-        dtype != object
-        and dtype.storage == "python"
-        and dtype.na_value is np.nan
-        and HAS_PYARROW
-        and using_infer_string
-    ):
-        mark = pytest.mark.xfail(
-            reason="As of GH#62522, the list gets wrapped with sanitize_array, "
-            "which casts to a higher-priority StringArray, so we get "
-            "NotImplemented."
-        )
-        request.applymarker(mark)
-    if dtype == np.dtype(object) and using_infer_string:
+    if dtype == np.dtype(object):
         mark = pytest.mark.xfail(reason="Cannot broadcast list")
         request.applymarker(mark)
 
@@ -428,20 +415,11 @@ def test_comparison_methods_array_arrow_extension(comparison_op, any_string_dtyp
     tm.assert_extension_array_equal(result, expected)
 
 
-@pytest.mark.parametrize("box", [pd.array, pd.Index, Series])
-def test_comparison_methods_list(comparison_op, any_string_dtype, box, request):
+def test_comparison_methods_list(comparison_op, any_string_dtype):
     dtype = any_string_dtype
-
-    if box is pd.array and dtype != object and dtype.na_value is np.nan:
-        mark = pytest.mark.xfail(
-            reason="After wrapping list, op returns NotImplemented, see GH#62522"
-        )
-        request.applymarker(mark)
-
     op_name = f"__{comparison_op.__name__}__"
 
-    a = box(pd.array(["a", None, "c"], dtype=dtype))
-    item = "c"
+    a = pd.array(["a", None, "c"], dtype=dtype)
     other = [None, None, "c"]
     result = comparison_op(a, other)
 
@@ -449,24 +427,18 @@ def test_comparison_methods_list(comparison_op, any_string_dtype, box, request):
     result2 = comparison_op(other, a)
     tm.assert_equal(result, result2)
 
-    if dtype == np.dtype(object) or dtype.na_value is np.nan:
+    if dtype == object or dtype.na_value is np.nan:
         if operator.ne == comparison_op:
             expected = np.array([True, True, False])
         else:
             expected = np.array([False, False, False])
-            expected[-1] = getattr(item, op_name)(item)
-        if box is not pd.Index:
-            # if GH#62766 is addressed this check can be removed
-            expected = box(expected, dtype=expected.dtype)
-        tm.assert_equal(result, expected)
+            expected[-1] = getattr(other[-1], op_name)(a[-1])
+        result = extract_array(result, extract_numpy=True)
+        tm.assert_numpy_array_equal(result, expected)
 
     else:
         expected_dtype = "boolean[pyarrow]" if dtype.storage == "pyarrow" else "boolean"
         expected = np.full(len(a), fill_value=None, dtype="object")
-        expected[-1] = getattr(item, op_name)(item)
+        expected[-1] = getattr(other[-1], op_name)(a[-1])
         expected = pd.array(expected, dtype=expected_dtype)
-        expected = extract_array(expected, extract_numpy=True)
-        if box is not pd.Index:
-            # if GH#62766 is addressed this check can be removed
-            expected = tm.box_expected(expected, box)
-        tm.assert_equal(result, expected)
+        tm.assert_extension_array_equal(result, expected)

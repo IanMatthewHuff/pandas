@@ -15,8 +15,10 @@ import numpy as np
 
 from pandas._libs.indexing import NDFrameIndexerBase
 from pandas._libs.lib import item_from_zerodim
-from pandas.compat import CHAINED_WARNING_DISABLED
-from pandas.compat._constants import REF_COUNT_IDX
+from pandas.compat._constants import (
+    CHAINED_WARNING_DISABLED,
+    REF_COUNT,
+)
 from pandas.errors import (
     AbstractMethodError,
     ChainedAssignmentError,
@@ -789,7 +791,8 @@ class _LocationIndexer(NDFrameIndexerBase):
         if (
             isinstance(ax, MultiIndex)
             and self.name != "iloc"
-            and is_hashable(key, allow_slice=False)
+            and is_hashable(key)
+            and not isinstance(key, slice)
         ):
             with suppress(KeyError, InvalidIndexError):
                 # TypeError e.g. passed a bool
@@ -894,7 +897,7 @@ class _LocationIndexer(NDFrameIndexerBase):
         ):
             # GH#38148
             keys = self.obj.columns.union(key, sort=False)
-            diff = Index(key, copy=False).difference(self.obj.columns, sort=False)
+            diff = Index(key).difference(self.obj.columns, sort=False)
 
             if len(diff):
                 # e.g. if we are doing df.loc[:, ["A", "B"]] = 7 and "B"
@@ -917,7 +920,7 @@ class _LocationIndexer(NDFrameIndexerBase):
     @final
     def __setitem__(self, key, value) -> None:
         if not CHAINED_WARNING_DISABLED:
-            if sys.getrefcount(self.obj) <= REF_COUNT_IDX:
+            if sys.getrefcount(self.obj) <= REF_COUNT:
                 warnings.warn(
                     _chained_assignment_msg, ChainedAssignmentError, stacklevel=2
                 )
@@ -974,7 +977,7 @@ class _LocationIndexer(NDFrameIndexerBase):
                 #  treat as a single null slice.
                 i = tup.index(Ellipsis)
                 # FIXME: this assumes only one Ellipsis
-                new_key = (*tup[:i], _NS, *tup[i + 1 :])
+                new_key = tup[:i] + (_NS,) + tup[i + 1 :]
                 return new_key
 
             # TODO: other cases?  only one test gets here, and that is covered
@@ -1098,7 +1101,7 @@ class _LocationIndexer(NDFrameIndexerBase):
                 if section.ndim == self.ndim:
                     # we're in the middle of slicing through a MultiIndex
                     # revise the key wrt to `section` by inserting an _NS
-                    new_key = (*tup[:i], _NS, *tup[i + 1 :])
+                    new_key = tup[:i] + (_NS,) + tup[i + 1 :]
 
                 else:
                     # Note: the section.ndim == self.ndim check above
@@ -1123,6 +1126,14 @@ class _LocationIndexer(NDFrameIndexerBase):
         # we have a nested tuple so have at least 1 multi-index level
         # we should be able to match up the dimensionality here
 
+        def _contains_slice(x: object) -> bool:
+            # Check if object is a slice or a tuple containing a slice
+            if isinstance(x, tuple):
+                return any(isinstance(v, slice) for v in x)
+            elif isinstance(x, slice):
+                return True
+            return False
+
         for key in tup:
             check_dict_or_set_indexers(key)
 
@@ -1134,7 +1145,8 @@ class _LocationIndexer(NDFrameIndexerBase):
                 # This should never be reached, but let's be explicit about it
                 raise ValueError("Too many indices")  # pragma: no cover
             if all(
-                is_hashable(x, allow_slice=False) or com.is_null_slice(x) for x in tup
+                (is_hashable(x) and not _contains_slice(x)) or com.is_null_slice(x)
+                for x in tup
             ):
                 # GH#10521 Series should reduce MultiIndex dimensions instead of
                 #  DataFrame, IndexingError is not raised when slice(None,None,None)
@@ -1470,7 +1482,7 @@ class _LocIndexer(_LocationIndexer):
     def _convert_to_indexer(self, key, axis: AxisInt):
         """
         Convert indexing key into something we can use to do actual fancy
-        indexing on an ndarray.
+        indexing on a ndarray.
 
         Examples
         ix[:5] -> slice(0, 5)
@@ -1981,7 +1993,7 @@ class _iLocIndexer(_LocationIndexer):
         lplane_indexer = length_of_indexer(pi, self.obj.index)
         # lplane_indexer gives the expected length of obj[indexer[0]]
 
-        # we need an iterable, with an ndim of at least 1
+        # we need an iterable, with a ndim of at least 1
         # eg. don't pass through np.array(0)
         if is_list_like_indexer(value) and getattr(value, "ndim", 1) > 0:
             if isinstance(value, ABCDataFrame):
@@ -2576,7 +2588,7 @@ class _AtIndexer(_ScalarAccessIndexer):
 
     def __setitem__(self, key, value) -> None:
         if not CHAINED_WARNING_DISABLED:
-            if sys.getrefcount(self.obj) <= REF_COUNT_IDX:
+            if sys.getrefcount(self.obj) <= REF_COUNT:
                 warnings.warn(
                     _chained_assignment_msg, ChainedAssignmentError, stacklevel=2
                 )
@@ -2607,7 +2619,7 @@ class _iAtIndexer(_ScalarAccessIndexer):
 
     def __setitem__(self, key, value) -> None:
         if not CHAINED_WARNING_DISABLED:
-            if sys.getrefcount(self.obj) <= REF_COUNT_IDX:
+            if sys.getrefcount(self.obj) <= REF_COUNT:
                 warnings.warn(
                     _chained_assignment_msg, ChainedAssignmentError, stacklevel=2
                 )

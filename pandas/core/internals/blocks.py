@@ -645,17 +645,17 @@ class Block(PandasObject, libinternals.Block):
             values = values.copy()
             refs = None
         else:
-            values = values.view()
             refs = self.refs
         return type(self)(values, placement=self._mgr_locs, ndim=self.ndim, refs=refs)
 
     # ---------------------------------------------------------------------
     # Copy-on-Write Helpers
 
-    def _maybe_copy(self, inplace: bool, deep: bool = True) -> Self:
-        if inplace and not self.refs.has_reference():
-            return self
-        return self.copy(deep=deep)
+    def _maybe_copy(self, inplace: bool) -> Self:
+        if inplace:
+            deep = self.refs.has_reference()
+            return self.copy(deep=deep)
+        return self.copy(deep=True)
 
     @final
     def _get_refs_and_copy(self, inplace: bool):
@@ -695,14 +695,14 @@ class Block(PandasObject, libinternals.Block):
             #  replacing it is a no-op.
             # Note: If to_replace were a list, NDFrame.replace would call
             #  replace_list instead of replace.
-            return [self._maybe_copy(inplace, deep=False)]
+            return [self.copy(deep=False)]
 
         if mask is None:
             mask = missing.mask_missing(values, to_replace)
         if not mask.any():
             # Note: we get here with test_replace_extension_other incorrectly
             #  bc _can_hold_element is incorrect.
-            return [self._maybe_copy(inplace, deep=False)]
+            return [self.copy(deep=False)]
 
         elif self._can_hold_element(value) or (self.dtype == "string" and is_re(value)):
             # TODO(CoW): Maybe split here as well into columns where mask has True
@@ -867,7 +867,7 @@ class Block(PandasObject, libinternals.Block):
                     for b in result:
                         if b.refs is self.refs:
                             # We are still sharing memory with self
-                            if id(b) in self_blk_ids and b is not self:
+                            if id(b) in self_blk_ids:
                                 # Remove ourselves from the refs; we are temporary
                                 self.refs.referenced_blocks.pop(self_blk_ids[id(b)])
                         else:
@@ -1151,7 +1151,7 @@ class Block(PandasObject, libinternals.Block):
         Parameters
         ----------
         mask : np.ndarray[bool], SparseArray[bool], or BooleanArray
-        new : an ndarray/object
+        new : a ndarray/object
 
         Returns
         -------
@@ -1214,7 +1214,7 @@ class Block(PandasObject, libinternals.Block):
 
         Parameters
         ----------
-        other : an ndarray/object
+        other : a ndarray/object
         cond : np.ndarray[bool], SparseArray[bool], or BooleanArray
 
         Returns
@@ -2387,9 +2387,7 @@ def external_values(values: ArrayLike) -> ArrayLike:
         values.flags.writeable = False
     else:
         # ExtensionArrays
-        # TODO decide on read-only https://github.com/pandas-dev/pandas/issues/63099
-        # values = values.view()
-        # values._readonly = True
-        pass
+        values = values.view()
+        values._readonly = True
 
     return values

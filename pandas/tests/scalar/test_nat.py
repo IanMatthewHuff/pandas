@@ -677,7 +677,7 @@ def test_nat_addsub_tdlike_scalar(obj):
     assert NaT - obj is NaT
 
 
-def test_pickle(tmp_path):
+def test_pickle():
     # GH#4606
-    p = tm.round_trip_pickle(NaT, tmp_path)
+    p = tm.round_trip_pickle(NaT)
     assert p is NaT

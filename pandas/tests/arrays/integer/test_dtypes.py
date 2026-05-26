@@ -22,7 +22,7 @@ def test_dtypes(dtype):
 
 
 @pytest.mark.parametrize("op", ["sum", "min", "max", "prod"])
-def test_preserve_dtypes(op, using_python_scalars):
+def test_preserve_dtypes(op):
     # for ops that enable (mean would actually work here
     # but generally it is a float return value)
     df = pd.DataFrame(
@@ -35,7 +35,7 @@ def test_preserve_dtypes(op, using_python_scalars):
 
     # op
     result = getattr(df.C, op)()
-    if op in {"sum", "prod", "min", "max"} and not using_python_scalars:
+    if op in {"sum", "prod", "min", "max"}:
         assert isinstance(result, np.int64)
     else:
         assert isinstance(result, int)

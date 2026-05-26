@@ -1335,8 +1335,10 @@ dates1: list[DatetimeNaTType] = [
     datetime(2014, 7, 15),
 ]
 
-dates2: list[DatetimeNaTType] = [*dates1[:2], pd.NaT, *dates1[2:4], pd.NaT, *dates1[4:]]
-dates3 = [pd.NaT, *dates1, pd.NaT]
+dates2: list[DatetimeNaTType] = (
+    dates1[:2] + [pd.NaT] + dates1[2:4] + [pd.NaT] + dates1[4:]
+)
+dates3 = [pd.NaT] + dates1 + [pd.NaT]
 
 
 @pytest.mark.parametrize("dates", [dates1, dates2, dates3])
@@ -2056,7 +2058,7 @@ def test_resample_BM_BQ_raises(freq):
 def test_resample_depr_lowercase_frequency(freq, freq_depr, data):
     msg = f"'{freq_depr[1:]}' is deprecated and will be removed in a future version."
 
-    s = Series(range(5), index=date_range("20130101", freq="h", periods=5, unit="ns"))
+    s = Series(range(5), index=date_range("20130101", freq="h", periods=5))
     with tm.assert_produces_warning(Pandas4Warning, match=msg):
         result = s.resample(freq_depr).mean()
 
